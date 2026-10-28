@@ -58,3 +58,6 @@ Quality checks after changes: ruff, ruff format, mypy (61 files), review_tests (
 
 ## Not tested
 Real mobile devices; HTTPS Secure cookie (REQ-NFR-SEC-06); load/stress; manual accessibility with assistive tech; penetration testing; any real target system. Allure HTML is not generated in CI (local only).
+
+## Final CI run (visual enabled)
+[40629495492](https://github.com/Bonesarmy/ACE/actions/runs/40629495492) (push, 4a36c0e): **success** — quality ✓; regression chromium 83 passed, firefox 83 passed, webkit 83 passed (each includes 2 visual tests against `tests/visual/baselines-ci` and the EXP-001 regression tests). 0 failed, 0 skipped.
