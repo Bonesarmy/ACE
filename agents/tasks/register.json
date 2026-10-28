@@ -776,7 +776,7 @@
         "tasks.py validate reports the live register valid; make quality passes"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_task_lock_paths.py",
@@ -787,6 +787,12 @@
         {
           "at": "2026-10-28T12:16:47+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T15:16:42+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -818,7 +824,7 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "scripts/quality_gate.py",
         "scripts/summarise_results.py",
@@ -829,6 +835,12 @@
         {
           "at": "2026-10-28T12:16:47+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T15:16:42+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -863,7 +875,7 @@
         "make quality passes; full chromium run left in test-results/results.json"
       ],
       "priority": "P1",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "framework/fixtures/core.py",
         "tests/security/test_signal_safety.py",
@@ -874,6 +886,12 @@
         {
           "at": "2026-10-28T14:55:28+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T15:16:43+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
