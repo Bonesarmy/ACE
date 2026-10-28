@@ -642,13 +642,15 @@
         "make quality passes"
       ],
       "priority": "P3",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_task_lock_paths.py",
         "docs/defect-register.md"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-010-qa-architect.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T08:50:07+00:00",
@@ -661,6 +663,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-28T11:33:29+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T11:39:20+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-010-qa-architect.json"
         }
       ]
     }
