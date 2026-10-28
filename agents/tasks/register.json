@@ -601,7 +601,7 @@
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
@@ -663,6 +663,18 @@
           "status": "REVIEW",
           "by": "security-engineer",
           "note": "handoff agents/handoffs/T-009-security-engineer.json"
+        },
+        {
+          "at": "2026-10-28T14:55:08+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Round 3 (b903589): all 12 ACs met. Spot-checked on a scratch export: -n 2 --alluredir probe echoing user_token, SIGINT to controller -> exit 2, 0 raw tokens in allure/junit/html, results.json has worker-handover-missing (gw0, gw1) + allure-results-removed records (gate INSUFFICIENT EVIDENCE); same probe leaked 2 files on b98fee1. tests/security/test_trace_scrubbing.py: 23 passed -n 4. New finding (pre-existing since before T-009, serial too, outside the ACs): SIGTERM to the controller (n=2 and n=0) -> exit 143, no sessionfinish, 4 allure files keep raw tokens, no results.json. GitHub sends SIGTERM if SIGINT handling exceeds 7.5 s, then SIGKILL. Deferred to T-013 (P1, SIGTERM handling + README) and T-014 (P1, CI artifact guard). Real-BASE_URL CI hold stays until T-013 and T-014 are COMPLETE. Reviewer N1 (--debug echoes streamed secrets) -> T-013 README + T-014 CI guard; N2 (--report-log, controller SIGKILL) -> T-013/T-014; nit (globals not reset in sessionstart) -> T-013. Open decisions: (a) scrub-not-remove when no test in flight accepted; (b) empty Allure on cancelled CI -> T-014."
+        },
+        {
+          "at": "2026-10-28T14:55:09+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved after 3 rounds; locks released (core.py, redact.py, client.py, README.md, docs/defect-register.md). T-011, T-012, T-013 assignable; T-014 after T-012 and T-013."
         }
       ]
     },
@@ -816,6 +828,99 @@
       "history": [
         {
           "at": "2026-10-28T12:16:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-013",
+      "objective": "Make artifact scrubbing survive SIGTERM and mark completed scrubs: convert SIGTERM to an orderly interrupt in controller and workers so sessionfinish scrubs allure-results/traces, write a scrub-complete marker only after all scrubbing, and document residual limits (--debug, controller SIGKILL, --report-log) (T-009 approval findings)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "security-engineer",
+      "inputs": [
+        "agents/handoffs/T-009-security-engineer.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "framework/fixtures/core.py",
+        "tests/security/test_signal_safety.py",
+        "README.md",
+        "agents/handoffs/T-013-security-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "SIGTERM to the controller of a serial, -n 2 and -n 4 run (probe echoing a runtime token in a failure message, --alluredir) leaves 0 runtime tokens in allure-results, junit.xml, report.html and traces, writes results.json, and gates INSUFFICIENT EVIDENCE; on b903589 the same probe leaks",
+        "a scrub-complete marker file (path documented) is deleted at session start and written only after every scrub step succeeds; it is absent after SIGKILL of the controller, a crash before scrubbing, or a scrub failure",
+        "worker-tracking state is reset in pytest_sessionstart so in-process sessions do not inherit it",
+        "README known limits state: never use --debug or PYTEST_DEBUG where artifacts are kept (xdist logs serialised reports including streamed secrets); controller SIGKILL leaves artifacts unscrubbed and without the marker; --report-log is not scrubbed (or scrub it and say so)",
+        "tests carry req/risk markers, use subprocess pytest in tmp_path, no sleeps or real-time waits beyond process signalling, xdist-safe; fail on b903589 and pass after the fix",
+        "make quality passes; full chromium run left in test-results/results.json"
+      ],
+      "priority": "P1",
+      "status": "BACKLOG",
+      "files_locked": [
+        "framework/fixtures/core.py",
+        "tests/security/test_signal_safety.py",
+        "README.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T14:55:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-014",
+      "objective": "CI artifact guard: upload raw artifacts (allure-results, Playwright traces, test-results) only when the scrub-complete marker exists, tolerate empty/removed allure-results in report generation, surface EVIDENCE-INTEGRITY records in the step summary, and refuse --debug/PYTEST_DEBUG in pytest steps (T-009 approval findings, open decision b)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-009-security-engineer.json",
+        "agents/handoffs/T-013-security-engineer.json"
+      ],
+      "dependencies": [
+        "T-012",
+        "T-013"
+      ],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-014-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "in main.yml, pr.yml and scheduled-regression.yml, every upload of allure-results, Playwright traces or test-results runs only when the scrub-complete marker exists; otherwise those directories are deleted before any upload and the job summary says why",
+        "the Allure report step succeeds (and states 'no results') when allure-results is empty or removed, including on cancelled runs",
+        "the job summary lists EVIDENCE-INTEGRITY records using the T-012 gate/summary output",
+        "a pytest step using --debug or PYTEST_DEBUG fails the job before tests run",
+        "workflow changes are validated (actionlint or equivalent) and exercised on a branch run or with act; evidence cites real run URLs/logs or states not executed"
+      ],
+      "priority": "P1",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T14:55:28+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
