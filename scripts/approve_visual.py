@@ -1,11 +1,12 @@
 """Promote reviewed visual candidates to baselines. Run ONLY after a human has reviewed them."""
 
+import os
 import shutil
 import sys
 from pathlib import Path
 
 src = Path("test-results/visual")
-dst = Path("tests/visual/baselines")
+dst = Path(os.getenv("VISUAL_BASELINE_DIR") or "tests/visual/baselines")
 names = sys.argv[1:]
 count = 0
 for actual in src.glob("*/*.actual.png"):

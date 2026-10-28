@@ -1,0 +1,32 @@
+name: Visual baseline candidates
+# Manually triggered. Captures screenshots on the CI image (ubuntu-latest) so they can be
+# reviewed by a human and committed to tests/visual/baselines-ci. Never auto-approves.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.lock
+      - run: .venv/bin/playwright install --with-deps ${{ matrix.browser }}
+      - name: Capture candidates (missing baselines skip, mismatches fail)
+        env:
+          VISUAL_BASELINE_DIR: tests/visual/baselines-ci
+        run: .venv/bin/pytest -m visual --browser ${{ matrix.browser }} || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-candidates-${{ matrix.browser }}
+          path: test-results/visual/

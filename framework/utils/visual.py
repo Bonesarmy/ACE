@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PIL import Image, ImageChops
 
-BASELINE_DIR = Path("tests/visual/baselines")
+# Rendering differs by OS/fonts: dev-box baselines live in tests/visual/baselines,
+# GitHub ubuntu-latest baselines in tests/visual/baselines-ci (set via VISUAL_BASELINE_DIR).
+BASELINE_DIR = Path(os.getenv("VISUAL_BASELINE_DIR") or "tests/visual/baselines")
 OUTPUT_DIR = Path("test-results/visual")
 
 

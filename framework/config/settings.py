@@ -27,9 +27,9 @@ def get_settings() -> Settings:
         base_url=base_url,
         use_demo_app=base_url is None,
         # Defaults are the PUBLICLY KNOWN credentials of the local DEMO app only.
-        standard_user=os.getenv("STANDARD_USER", "standard_user"),
-        standard_password=os.getenv("STANDARD_PASSWORD", "Demo-Pass-123"),
-        admin_user=os.getenv("ADMIN_USER", "admin_user"),
-        admin_password=os.getenv("ADMIN_PASSWORD", "Admin-Pass-456"),
-        environment=os.getenv("TEST_ENV", "demo-local"),
+        standard_user=(os.getenv("STANDARD_USER") or "standard_user"),
+        standard_password=(os.getenv("STANDARD_PASSWORD") or "Demo-Pass-123"),
+        admin_user=(os.getenv("ADMIN_USER") or "admin_user"),
+        admin_password=(os.getenv("ADMIN_PASSWORD") or "Admin-Pass-456"),
+        environment=(os.getenv("TEST_ENV") or "demo-local"),
     )
