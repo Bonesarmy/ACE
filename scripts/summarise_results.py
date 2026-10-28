@@ -6,13 +6,25 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 src = Path(sys.argv[1] if len(sys.argv) > 1 else "test-results/results.json")
 if not src.exists():
     print(f"NO TESTS HAVE BEEN RUN: {src} not found.")
     raise SystemExit(2)
 data = json.loads(src.read_text())
-tests = data["tests"]
+INTEGRITY_PREFIX = "EVIDENCE-INTEGRITY::"
+
+
+def is_synthetic(t: dict[str, Any]) -> bool:
+    """Framework integrity record: `synthetic` is True (name prefix is a fallback if the field is absent)."""
+    if "synthetic" in t:
+        return t["synthetic"] is True
+    return str(t.get("test", "")).startswith(INTEGRITY_PREFIX)
+
+
+synthetic = [t for t in data["tests"] if is_synthetic(t)]
+tests = [t for t in data["tests"] if not is_synthetic(t)]
 c = Counter(t["outcome"] for t in tests)
 by_browser: dict[str, Counter[str]] = {}
 for t in tests:
@@ -31,3 +43,9 @@ for b, bc in sorted(by_browser.items()):
 for t in tests:
     if t["outcome"] in ("failed", "error"):
         print(f"  {t['outcome'].upper()}: {t['test']}  [{t.get('trace', '')}]")
+if synthetic:
+    print()
+    print("## EVIDENCE INTEGRITY: this run is not clean evidence")
+    print(f"{len(synthetic)} synthetic record(s) added by the framework; not tests, excluded from the counts above.")
+    for t in synthetic:
+        print(f"- {t['test']}: {t.get('message', '(no message)')}")

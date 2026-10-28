@@ -824,13 +824,15 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "scripts/quality_gate.py",
         "scripts/summarise_results.py",
         "tests/regression/test_gate_reporting.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-012-reporting-agent.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T12:16:47+00:00",
@@ -843,6 +845,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-28T15:19:40+00:00",
+          "status": "IN_PROGRESS",
+          "by": "reporting-agent",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T15:25:08+00:00",
+          "status": "REVIEW",
+          "by": "reporting-agent",
+          "note": "handoff agents/handoffs/T-012-reporting-agent.json"
         }
       ]
     },
