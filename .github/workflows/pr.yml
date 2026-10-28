@@ -48,12 +48,29 @@ jobs:
       - name: Install Playwright browsers
         run: .venv/bin/playwright install --with-deps chromium
       - name: Smoke + API (parallel)
-        run: .venv/bin/pytest -m "smoke or api" -n 2
+        run: .venv/bin/pytest -m "smoke or api" -n 2 --alluredir=test-results/allure-results
       - name: Summary
         if: always()
         run: .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY"
       - name: Quality gate
         run: .venv/bin/python scripts/quality_gate.py
+      - uses: actions/setup-java@v4
+        if: always()
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build Allure HTML report
+        if: always()
+        run: |
+          bash scripts/install_allure.sh
+          allure generate test-results/allure-results -o reports/allure-report --clean
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-${{ github.job }}-${{ matrix.browser || 'chromium' }}
+          path: reports/allure-report/
+          retention-days: 14
       - name: Upload reports and evidence
         if: always()
         uses: actions/upload-artifact@v4

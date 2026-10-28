@@ -44,3 +44,15 @@ def test_login_operable_by_keyboard_only(page: Page) -> None:
     expect(page.get_by_role("button", name="Log in")).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.get_by_test_id("welcome")).to_be_visible()
+
+
+@pytest.mark.req("REQ-NFR-A11Y-01")
+@pytest.mark.risk("RSK-08")
+@pytest.mark.defect("DEF-007")
+def test_focus_moves_to_first_invalid_field_after_failed_submit(page: Page) -> None:
+    contact = ContactPage(page)
+    contact.open()
+    contact.field("Name").fill("Craig")
+    contact.submit()
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(contact.field("Email")).to_be_focused()

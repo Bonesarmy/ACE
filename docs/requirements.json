@@ -33,7 +33,7 @@
     "REQ-NFR-RESP-02": "Login works on emulated mobile devices",
     "REQ-NFR-VIS-01": "Key pages match approved visual baselines",
     "REQ-NFR-PERF-01": "Pages load within provisional 2s budget (observation only)",
-    "REQ-NFR-SEC-06": "Session cookie Secure flag over HTTPS (NOT TESTABLE on HTTP demo)"
+    "REQ-NFR-SEC-06": "Session cookie Secure flag and HSTS over HTTPS (local self-signed TLS)"
   },
   "risks": {
     "RSK-01": "Storefront fails to render", "RSK-02": "Authentication bypass or lock-out", "RSK-03": "Session not terminated",

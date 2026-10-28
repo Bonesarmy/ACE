@@ -59,10 +59,10 @@ class Store:
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
-def create_app() -> Flask:
+def create_app(https: bool = False) -> Flask:
     app = Flask(__name__)
     app.secret_key = secrets.token_hex(16)
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=https)
     store = Store()
     for name, price in [("Widget", 9.99), ("Gadget", 24.5), ("Gizmo", 3.0)]:
         store.items[store.next_id] = {"id": store.next_id, "name": name, "price": price, "owner": "seed"}
@@ -74,6 +74,8 @@ def create_app() -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'"
         resp.headers["Referrer-Policy"] = "same-origin"
+        if https:
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return resp
 
     @app.get("/")
@@ -156,8 +158,13 @@ def create_app() -> Flask:
         def field_err(k: str) -> str:
             return f'<span id="{k}-error" class="error">{errors[k]}</span>' if k in errors else ""
 
+        first_invalid = next((k for k in ("name", "email", "topic", "message") if k in errors), None)
+
         def desc(k: str) -> str:
-            return f' aria-invalid="true" aria-describedby="{k}-error"' if k in errors else ""
+            if k not in errors:
+                return ""
+            focus = " autofocus" if k == first_invalid else ""  # DEF-007: move focus to first invalid field
+            return f' aria-invalid="true" aria-describedby="{k}-error"{focus}'
 
         opts = "".join(
             f'<option value="{v}"{" selected" if vals["topic"] == v else ""}>{t}</option>'

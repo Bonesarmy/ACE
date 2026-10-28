@@ -30,7 +30,7 @@ def test_product_grid_adapts(browser: Browser, base_url: str, name: str) -> None
 
 @pytest.mark.req("REQ-NFR-RESP-02")
 @pytest.mark.risk("RSK-12")
-@pytest.mark.parametrize("device", ["iPhone 13", "Pixel 7"])
+@pytest.mark.parametrize("device", ["iPhone 13", "iPhone SE", "Pixel 7", "Galaxy S9+", "iPad Mini"])
 def test_login_works_on_emulated_device(
     playwright: Playwright, browser: Browser, base_url: str, device: str, browser_name: str
 ) -> None:

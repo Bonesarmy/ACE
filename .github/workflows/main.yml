@@ -53,7 +53,7 @@ jobs:
       - name: Full suite on ${{ matrix.browser }}
         env:
           VISUAL_BASELINE_DIR: tests/visual/baselines-ci
-        run: .venv/bin/pytest --browser ${{ matrix.browser }} -n 2  # includes visual: compared against tests/visual/baselines-ci (captured on ubuntu-latest)
+        run: .venv/bin/pytest --browser ${{ matrix.browser }} -n 2 --alluredir=test-results/allure-results  # includes visual: compared against tests/visual/baselines-ci (captured on ubuntu-latest)
       - name: Summary
         if: always()
         run: .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY"
@@ -61,6 +61,23 @@ jobs:
         run: .venv/bin/python scripts/quality_gate.py
         env:
           GATE_REQUIRED_BROWSERS: ${{ matrix.browser }}
+      - uses: actions/setup-java@v4
+        if: always()
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build Allure HTML report
+        if: always()
+        run: |
+          bash scripts/install_allure.sh
+          allure generate test-results/allure-results -o reports/allure-report --clean
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-${{ github.job }}-${{ matrix.browser || 'chromium' }}
+          path: reports/allure-report/
+          retention-days: 14
       - name: Upload reports and evidence
         if: always()
         uses: actions/upload-artifact@v4

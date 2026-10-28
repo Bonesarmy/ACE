@@ -159,3 +159,32 @@ def test_token_issued_for_valid_credentials(items_api: ItemsApi, settings: Setti
     resp = items_api.token(settings.standard_user, settings.standard_password)
     assert resp.status == 200
     assert resp.json()["token_type"] == "Bearer"
+
+
+@pytest.mark.req("REQ-API-02")
+def test_page_beyond_last_returns_empty_list(items_api: ItemsApi) -> None:
+    first = ItemPage.model_validate(items_api.list(page=1, page_size=100).json())
+    beyond = ItemPage.model_validate(items_api.list(page=first.total // 100 + 2, page_size=100).json())
+    assert beyond.items == []
+    assert beyond.total == first.total
+
+
+@pytest.mark.req("REQ-API-03")
+@pytest.mark.risk("RSK-04")
+@pytest.mark.security
+@pytest.mark.parametrize("token", [None, "not-a-real-token"])
+def test_delete_requires_valid_token(
+    items_api: ItemsApi, user_token: str, fake: Faker, created_items: list[int], token: str | None
+) -> None:
+    item = items_api.create_item(item_payload(fake).as_json(), user_token)
+    created_items.append(item.id)
+    assert items_api.delete(item.id, token).status == 401
+    assert items_api.get(item.id).status == 200
+
+
+@pytest.mark.req("REQ-API-05")
+@pytest.mark.risk("RSK-04")
+def test_admin_can_delete_any_users_item(items_api: ItemsApi, admin_token: str, user_token: str, fake: Faker) -> None:
+    item = items_api.create_item(item_payload(fake).as_json(), user_token)
+    assert items_api.delete(item.id, admin_token).status in (200, 204)
+    assert items_api.get(item.id).status == 404
