@@ -471,11 +471,11 @@
         "scripts/tasks.py"
       ],
       "acceptance_criteria": [
-        "a run selecting 0 tests cannot be gated on stale results",
-        "configured secrets scrubbed from traces and evidence",
+        "a run selecting 0 tests cannot be gated on stale results; a run that executes no test bodies (--setup-only/--setup-plan) or is interrupted (exitstatus 2/3/4) gates as INSUFFICIENT EVIDENCE",
+        "configured secrets scrubbed from traces and evidence, including WHATWG form-urlencoded values in traces and report/junit/allure output on test failure",
         "real target fails fast without credentials; concurrency smoke is demo-only",
         "overlapping directory locks detected",
-        "make quality and chromium suite pass"
+        "make quality passes; chromium suite passes except disclosed environment-specific visual baseline failures (labelled DEMO); a CI chromium run is required before release"
       ],
       "priority": "P1",
       "status": "IN_PROGRESS",
@@ -486,7 +486,10 @@
         "scripts/tasks.py",
         "tests/security/test_security.py",
         "tests/regression/test_performance_observations.py",
-        "README.md"
+        "README.md",
+        "scripts/quality_gate.py",
+        "tests/regression/test_framework_guards.py",
+        "docs/defect-register.md"
       ],
       "handoffs": [
         "agents/handoffs/T-008-qa-architect.json"
@@ -521,6 +524,94 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Changes required. Must-fix: (B1) Settings repr leaks STANDARD_PASSWORD/ADMIN_PASSWORD into junit/html/allure on failure - mark password fields repr=False and add a test; (B2) secret_values()/scrub_trace miss WHATWG form-urlencoding ('*' literal, '~'->%7E, space->'+' with '/'->%2F) - add that form plus a test using such a password; (B3) AC1 not met: --setup-plan run with 0 test bodies executed records 3 'passed' and gate says READY WITH RISKS - record passed only after a passed call report, exclude setuponly/setupplan, gate must treat exitstatus 2/3/4 as INSUFFICIENT EVIDENCE (needs scripts/quality_gate.py lock - request it); add regression tests for results.json lifecycle (AC1) and overlaps() (AC4). Correct handoff: '0 traces contain the password' and 'ConfigError at session start' are inaccurate (fail-fast is per test; move to pytest_configure/sessionstart UsageError or reword). AC5: 2 test_visual sandbox baseline failures accepted only if disclosed as DEMO/env-specific; CI chromium run required before release. N3-N5 deferred to new tasks."
+        }
+      ]
+    },
+    {
+      "id": "T-009",
+      "objective": "Harden Playwright trace scrubbing: a corrupt/unreadable trace zip must not abort session-end processing, and bearer/session tokens in trace network headers and cookies must be masked (review findings N3, N4 from T-008)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "security-engineer",
+      "inputs": [
+        "agents/handoffs/T-008-qa-architect.json"
+      ],
+      "dependencies": [
+        "T-008"
+      ],
+      "deliverables": [
+        "framework/utils/redact.py",
+        "framework/fixtures/core.py",
+        "tests/security/test_trace_scrubbing.py",
+        "agents/handoffs/T-009-security-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "a corrupt or non-zip *.zip under --output is reported (warning naming the file) and skipped; traceability.json and results.json are still written and pytest does not raise INTERNALERROR",
+        "a trace whose scrubbing failed is not left as an unscrubbed artifact: it is removed or quarantined, and the run is flagged so the gate cannot treat it as clean evidence",
+        "Authorization: Bearer values, session cookie values (Cookie/Set-Cookie) and API tokens obtained during the run are masked in trace.network and resource entries of a real Playwright trace",
+        "tests carry req/risk markers, follow CLAUDE.md rules, and fail against the T-008 code",
+        "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "framework/utils/redact.py",
+        "framework/fixtures/core.py",
+        "tests/security/test_trace_scrubbing.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T08:50:07+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-010",
+      "objective": "Normalise paths in scripts/tasks.py overlaps() so file locks cannot be bypassed by '..', './', duplicate slashes, absolute vs repo-relative paths or glob patterns (review finding N5 from T-008)",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-008-qa-architect.json"
+      ],
+      "dependencies": [
+        "T-008"
+      ],
+      "deliverables": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md",
+        "agents/handoffs/T-010-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "overlaps() normalises '..', './', repeated and trailing slashes, and absolute paths inside the repo before comparing",
+        "locked paths that escape the repo or contain glob characters are rejected by new/validate with a clear error rather than silently compared",
+        "regression tests cover each normalisation case and the existing directory/file and tests/ui vs tests/uix cases; they are traced via a defect ID registered in docs/defect-register.md",
+        "tasks.py validate still reports the current register valid with no new lock conflicts",
+        "make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T08:50:07+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
