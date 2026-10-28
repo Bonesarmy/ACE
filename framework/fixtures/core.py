@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import signal
+import threading
 from collections.abc import Generator, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 from typing import Any
 
 import pytest
@@ -225,8 +229,13 @@ _STREAMED: set[str] = set()  # worker: values already sent with an earlier repor
 _WORKERS_UP: set[str] = set()  # controller: xdist workers that started
 _HANDED_OVER: set[str] = set()  # controller: workers whose final workeroutput hand-over arrived
 _IN_PROGRESS: set[str] = set()  # controller: tests started (logstart) but not finished (logfinish)
+_FINISHED: set[str] = set()  # controller: tests whose logfinish the controller processed
 _INTEGRITY: list[tuple[str, str]] = []  # controller: (record name suffix, message) for other integrity issues
 RESULTS_PATH = Path("test-results/results.json")
+# Written last by the controller, only after every session-end scrub step succeeded and no EVIDENCE-INTEGRITY
+# record exists. Deleted at the start of every run except --collect-only. Artifact consumers (CI upload) must
+# treat its absence as "artifacts may hold unmasked secrets" (README: secret masking).
+SCRUB_MARKER_PATH = Path("test-results/scrub-complete.json")
 INCOMPLETE = "incomplete"  # no call-phase report seen (interrupted, crashed, setup-only): never "passed"
 
 
@@ -240,18 +249,90 @@ def _executes_tests(config: pytest.Config) -> bool:
     return not (opt.collectonly or opt.setuponly or opt.setupplan)
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_sessionstart(session: pytest.Session) -> None:
-    """Drop the previous run's results and refuse to start a real-target run without credentials.
+_OPEN_SESSIONS = 0  # sessions of this process that started and have not ended (> 1: nested in-process session)
+_OUTER_STATE = pytest.StashKey[dict[str, Any] | None]()  # per session: the enclosing session's state, if nested
 
-    collect-only keeps the previous results (coverage tooling reads them); any other run invalidates them,
-    including setup-only/setup-plan, which then write nothing => the gate sees no records."""
-    config = session.config
-    if not _is_controller() or config.option.collectonly:
+
+def _snapshot_state() -> dict[str, Any]:
+    return {
+        "results": dict(_RESULTS),
+        "scrub_failures": list(_SCRUB_FAILURES),
+        "integrity": list(_INTEGRITY),
+        "streamed": set(_STREAMED),
+        "workers_up": set(_WORKERS_UP),
+        "handed_over": set(_HANDED_OVER),
+        "in_progress": set(_IN_PROGRESS),
+        "finished": set(_FINISHED),
+        "sigterm": (_SIGTERM_DEFERRED, _SIGTERM_LATE),
+    }
+
+
+def _restore_state(state: dict[str, Any]) -> None:
+    global _SIGTERM_DEFERRED, _SIGTERM_LATE
+    _reset_session_state()
+    _RESULTS.update(state["results"])
+    _SCRUB_FAILURES.extend(state["scrub_failures"])
+    _INTEGRITY.extend(state["integrity"])
+    _STREAMED.update(state["streamed"])
+    _WORKERS_UP.update(state["workers_up"])
+    _HANDED_OVER.update(state["handed_over"])
+    _IN_PROGRESS.update(state["in_progress"])
+    _FINISHED.update(state["finished"])
+    _SIGTERM_DEFERRED, _SIGTERM_LATE = state["sigterm"]
+
+
+def _begin_session_state(config: pytest.Config) -> None:
+    """Every session starts clean: a later in-process session (pytest.main twice) inherits nothing, and a nested
+    one (pytester inside a running test) gets its own state; the enclosing session's state is saved."""
+    global _OPEN_SESSIONS
+    config.stash[_OUTER_STATE] = _snapshot_state() if _OPEN_SESSIONS else None
+    _OPEN_SESSIONS += 1
+    _reset_session_state()
+
+
+def _end_session_state(config: pytest.Config) -> None:
+    """Session end: give an enclosing session its state back (idempotent; also called from unconfigure)."""
+    global _OPEN_SESSIONS
+    if _OUTER_STATE not in config.stash:
         return
-    RESULTS_PATH.unlink(missing_ok=True)
+    outer = config.stash[_OUTER_STATE]
+    del config.stash[_OUTER_STATE]
+    _OPEN_SESSIONS -= 1
+    if outer is not None:
+        _restore_state(outer)
+
+
+def _reset_session_state() -> None:
+    global _SIGTERM_DEFERRED, _SIGTERM_LATE
+    _RESULTS.clear()
     _SCRUB_FAILURES.clear()
     _INTEGRITY.clear()
+    _STREAMED.clear()
+    _WORKERS_UP.clear()
+    _HANDED_OVER.clear()
+    _IN_PROGRESS.clear()
+    _FINISHED.clear()
+    _SIGTERM_DEFERRED = False
+    _SIGTERM_LATE = False
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Drop the previous run's results and scrub marker; refuse to start a real-target run without credentials.
+
+    collect-only keeps the previous results and marker (coverage tooling reads them); any other run invalidates
+    them, including setup-only/setup-plan, which then write nothing => the gate sees no records."""
+    config = session.config
+    _begin_session_state(config)
+    if _is_controller() and not config.option.collectonly:
+        RESULTS_PATH.unlink(missing_ok=True)
+        SCRUB_MARKER_PATH.unlink(missing_ok=True)
+        _refuse_unsafe_start(session)
+    _install_sigterm_handler(config)  # controller and xdist workers
+
+
+def _refuse_unsafe_start(session: pytest.Session) -> None:
+    config = session.config
     try:
         get_settings()
     except ConfigError as err:  # fail fast: no test may run (or send demo credentials) against a real target
@@ -268,6 +349,71 @@ def pytest_sessionstart(session: pytest.Session) -> None:
             + f". Such a password cannot be masked safely in reports, traces and Allure results. Use at least "
             f"{MIN_SECRET_LENGTH} characters that are not a common word (README: secret masking)."
         )
+
+
+# --- SIGTERM => orderly interrupt, so session-end scrubbing runs (CI cancel: SIGINT, SIGTERM, then SIGKILL) ---
+
+_SIGTERM_INSTALLED = pytest.StashKey[bool]()  # per session: this session replaced the default disposition
+_SIGTERM_DEFERRED = False  # an interrupt is being handled or the session is ending: record SIGTERM, do not raise
+_SIGTERM_LATE = False  # a SIGTERM arrived while deferred
+
+
+def _on_sigterm(signum: int, frame: FrameType | None) -> None:
+    """Turn SIGTERM into KeyboardInterrupt (what pytest gets for SIGINT), so pytest_sessionfinish still runs.
+
+    Once an interrupt is being handled or the session is ending, a further SIGTERM must not abort the
+    scrub half-way: it is recorded and the run is reported as interrupted (exit status 2)."""
+    global _SIGTERM_LATE
+    if _SIGTERM_DEFERRED:
+        _SIGTERM_LATE = True
+        return
+    raise KeyboardInterrupt("SIGTERM received: run interrupted so that session-end artifact scrubbing still runs")
+
+
+def _install_sigterm_handler(config: pytest.Config) -> None:
+    """Only over the default disposition: a handler installed by someone else (CI wrapper, embedding tool, or an
+    enclosing session of this process, which then also restores it) stays."""
+    if threading.current_thread() is not threading.main_thread():
+        return  # signal.signal only works in the main thread
+    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+        return
+    signal.signal(signal.SIGTERM, _on_sigterm)
+    config.stash[_SIGTERM_INSTALLED] = True
+
+
+def _restore_sigterm_handler(config: pytest.Config) -> None:
+    """Put the previous (default) disposition back if this session installed ours and nobody replaced it since."""
+    if not config.stash.get(_SIGTERM_INSTALLED, False) or threading.current_thread() is not threading.main_thread():
+        return
+    if signal.getsignal(signal.SIGTERM) is _on_sigterm:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    config.stash[_SIGTERM_INSTALLED] = False
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_keyboard_interrupt(excinfo: Any) -> None:
+    """The interrupt is being handled: from now on SIGTERM must not abort the orderly shutdown."""
+    global _SIGTERM_DEFERRED
+    _SIGTERM_DEFERRED = True
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_sessionfinish")
+def pytest_sessionfinish_sigterm_guard(session: pytest.Session, exitstatus: int) -> Generator[None, None, None]:
+    """Outermost wrapper: SIGTERM is deferred while session teardown, the xdist hand-over and the scrub run;
+    the previous handler is restored when the session has ended."""
+    global _SIGTERM_DEFERRED
+    _SIGTERM_DEFERRED = True
+    try:
+        return (yield)
+    finally:
+        _restore_sigterm_handler(session.config)
+        _end_session_state(session.config)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    # also when the session never reached pytest_sessionfinish (e.g. a usage error in pytest_sessionstart)
+    _restore_sigterm_handler(config)
+    _end_session_state(config)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -405,16 +551,20 @@ def pytest_runtest_logstart(nodeid: str, location: Any) -> None:
 def pytest_runtest_logfinish(nodeid: str, location: Any) -> None:
     if _is_controller():
         _IN_PROGRESS.discard(nodeid)
+        _FINISHED.add(nodeid)
 
 
-def _check_worker_handover(alluredir: Path | None) -> None:
+def _check_worker_handover(alluredir: Path | None, collected: int) -> None:
     """Flag workers that ended without their final hand-over; remove allure-results if a secret may be unknown.
 
-    Every secret registered inside a test reaches the controller with that test's next report. Only a test
-    that was still running when its worker died or was interrupted can hold secrets the controller never
-    received, and allure-results store raw exception text that cannot be masked without knowing the value
-    (a pattern sweep would over-mask). So in that case the allure-results are removed, not scrubbed. Traces
-    are kept: their credentials are masked by header/field, independent of the registry."""
+    Every secret registered inside a test reaches the controller with that test's next report, but only once
+    the controller has processed that report. A test that was still running when its worker died or was
+    interrupted, or one whose events were still queued, unprocessed, when the controller was interrupted (its
+    worker may already have written its Allure result), can hold secrets the controller never received.
+    allure-results store raw exception text that cannot be masked without knowing the value (a pattern sweep
+    would over-mask), so in that case they are removed, not scrubbed: whenever a hand-over is missing and the
+    controller has not processed the end of every collected test. Traces are kept: their credentials are
+    masked by header/field, independent of the registry."""
     missing = sorted(_WORKERS_UP - _HANDED_OVER)
     for worker in missing:
         _INTEGRITY.append(
@@ -424,43 +574,82 @@ def _check_worker_handover(alluredir: Path | None) -> None:
                 "runtime secrets were used for masking, but this run is not clean evidence",
             )
         )
-    if not missing or not _IN_PROGRESS or alluredir is None or not alluredir.exists():
+    unprocessed = max(collected - len(_FINISHED), 0)  # never started, still running, or events still queued
+    if not missing or not (_IN_PROGRESS or unprocessed) or alluredir is None or not alluredir.exists():
         return
     removed = 0
     for path in sorted(alluredir.rglob("*"), reverse=True):
         if path.is_file():
             path.unlink()
             removed += 1
-    running = ", ".join(sorted(_IN_PROGRESS)[:5])
+    running = ", ".join(sorted(_IN_PROGRESS)[:5]) or "none seen"
     _INTEGRITY.append(
         (
             f"allure-results-removed::{alluredir}",
-            f"{removed} allure-results file(s) removed: test(s) still running when a worker ended ({running}) may "
-            "hold runtime secrets the controller never received",
+            f"{removed} allure-results file(s) removed: {unprocessed} collected test(s) never reported their end "
+            f"to the controller (still running: {running}); they may hold runtime secrets it never received",
         )
     )
 
 
+def _scrub_allure_results(alluredir: Path) -> None:
+    """Mask secrets in allure-results; if that fails, empty the directory and flag the run."""
+    try:
+        scrub_text_files(alluredir)
+    except Exception as err:  # the files may still hold raw secrets: they must not become artifacts
+        removed = 0
+        for path in sorted(alluredir.rglob("*"), reverse=True):
+            if path.is_file():
+                path.unlink(missing_ok=True)
+                removed += 1
+        reason = f"{type(err).__name__}: {mask_secrets(str(err))}"[:300]
+        _INTEGRITY.append(
+            (
+                f"allure-scrub-failed::{alluredir}",
+                f"allure-results could not be scrubbed of secrets ({reason}); {removed} file(s) removed",
+            )
+        )
+
+
+def _write_scrub_marker(session: pytest.Session, traces: Path, alluredir: Path | None) -> None:
+    """Last step of the run. Holds paths and the exit status only, never a secret value."""
+    marker = {
+        "scrub_complete": True,
+        "exitstatus": int(session.exitstatus),
+        "results": str(RESULTS_PATH),
+        "scrubbed": {"traces": str(traces), "allure_results": str(alluredir) if alluredir else None},
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    SCRUB_MARKER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SCRUB_MARKER_PATH.with_name(f".{SCRUB_MARKER_PATH.name}.tmp")
+    tmp.write_text(json.dumps(marker, indent=2))
+    os.replace(tmp, SCRUB_MARKER_PATH)  # atomic: a consumer never sees a half-written marker
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """Scrub artifacts, then write the traceability map and results.json.
+    """Scrub artifacts, then write the traceability map, results.json and, last, the scrub-complete marker.
 
     trylast: runs after pytest's own session teardown (session fixtures, allure containers, browser close)."""
     if not _is_controller():
         if hasattr(session.config, "workeroutput"):  # handed to the controller after this hook returns
             session.config.workeroutput[WORKER_SECRETS_KEY] = runtime_secrets()
         return
-    alluredir = session.config.getoption("allure_report_dir", None)
-    _check_worker_handover(Path(alluredir) if alluredir else None)
+    alluredir_opt = session.config.getoption("allure_report_dir", None)
+    alluredir = Path(alluredir_opt) if alluredir_opt else None
+    _check_worker_handover(alluredir, int(session.testscollected or 0))
     # Traces record typed values (passwords), form posts, auth headers and cookies; mask them before they
     # become artifacts. An unreadable/unscrubbable zip is deleted and flagged; it never aborts the session.
-    scrub = scrub_trace_dir(Path(session.config.getoption("--output", "test-results/playwright")))
+    traces = Path(session.config.getoption("--output", "test-results/playwright"))
+    scrub = scrub_trace_dir(traces)
     _SCRUB_FAILURES[:] = scrub.failures
+    # Allure stores the raw exception message (not the masked report), so scrub its files too.
+    if alluredir is not None:
+        _scrub_allure_results(alluredir)
     if (scrub.failures or _INTEGRITY) and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED  # evidence is incomplete: never exit 0
-    # Allure stores the raw exception message (not the masked report), so scrub its files too.
-    if alluredir:
-        scrub_text_files(Path(alluredir))
+    if _SIGTERM_LATE and session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
+        session.exitstatus = pytest.ExitCode.INTERRUPTED  # SIGTERM during session end: the run was cancelled
     rows = []
     for item in getattr(session, "items", []):
         ids = [str(a) for m in TRACE_MARKERS for mk in item.iter_markers(m) for a in mk.args]
@@ -471,3 +660,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         out.write_text(json.dumps(rows, indent=2))
     if _executes_tests(session.config):  # written even when nothing ran: 0 tests => INSUFFICIENT EVIDENCE
         _write_results(session, int(session.exitstatus))
+        # Marker rule: every scrub step above returned, no trace failed to scrub and there is no
+        # EVIDENCE-INTEGRITY record (each kind means an artifact may hold a secret the controller never learnt).
+        if not _SCRUB_FAILURES and not _INTEGRITY:
+            _write_scrub_marker(session, traces, alluredir)
