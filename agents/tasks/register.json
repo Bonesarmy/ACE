@@ -593,14 +593,16 @@
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
         "tests/security/test_trace_scrubbing.py",
         "README.md"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-009-security-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T08:50:07+00:00",
@@ -613,6 +615,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-28T11:32:44+00:00",
+          "status": "IN_PROGRESS",
+          "by": "security-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T11:58:12+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-009-security-engineer.json"
         }
       ]
     },

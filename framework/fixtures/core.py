@@ -19,7 +19,14 @@ from framework.pages.contact_page import ContactPage
 from framework.pages.dashboard_page import DashboardPage
 from framework.pages.login_page import LoginPage
 from framework.reporting.evidence import PageEvidence, environment_info, write_failure_evidence
-from framework.utils.redact import mask_secrets, scrub_text_files, scrub_traces
+from framework.utils.redact import (
+    ScrubFailure,
+    mask_secrets,
+    register_secret,
+    scrub_text_files,
+    scrub_trace_dir,
+    unsafe_secrets,
+)
 
 TRACE_MARKERS = ("req", "risk", "defect")
 
@@ -58,12 +65,16 @@ def items_api(api_request: APIRequestContext) -> ItemsApi:
 
 @pytest.fixture
 def user_token(items_api: ItemsApi, settings: Settings) -> str:
-    return items_api.login(settings.standard_user, settings.standard_password)
+    token = items_api.login(settings.standard_user, settings.standard_password)
+    register_secret(token)  # masked in failure reports of this process
+    return token
 
 
 @pytest.fixture
 def admin_token(items_api: ItemsApi, settings: Settings) -> str:
-    return items_api.login(settings.admin_user, settings.admin_password)
+    token = items_api.login(settings.admin_user, settings.admin_password)
+    register_secret(token)
+    return token
 
 
 @pytest.fixture
@@ -133,12 +144,29 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     return rep
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_runtest_makereport")
+def pytest_runtest_makereport_mask_outermost(item: pytest.Item, call: pytest.CallInfo[None]) -> Any:
+    """Outermost wrapper: pytest's skipping plugin sets wasxfail (xfail marker reason) after the innermost
+    wrapper ran, so mask once more before any report consumer sees it (masking is idempotent)."""
+    rep = yield
+    _mask_report(rep)
+    return rep
+
+
 def _mask_report(rep: pytest.TestReport) -> None:
-    """Mask configured secrets in failure text and captured output (asserts and tracebacks can echo them)."""
-    if rep.longrepr is not None and not isinstance(rep.longrepr, tuple):
+    """Mask secrets in failure text, skip/xfail reasons and captured output (any of them can echo a secret).
+
+    Skips carry longrepr = (path, lineno, reason); xfails carry the reason in rep.wasxfail. junit, html,
+    the -ra summary and results.json all read these fields."""
+    if isinstance(rep.longrepr, tuple) and len(rep.longrepr) == 3:
+        path, lineno, reason = rep.longrepr
+        rep.longrepr = (path, lineno, mask_secrets(str(reason)))
+    elif rep.longrepr is not None:
         text = str(rep.longrepr)
         if (masked := mask_secrets(text)) != text:
             rep.longrepr = masked
+    if isinstance(getattr(rep, "wasxfail", None), str):
+        rep.wasxfail = mask_secrets(rep.wasxfail)
     rep.sections = [(title, mask_secrets(content)) for title, content in rep.sections]
 
 
@@ -154,6 +182,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 _RESULTS: dict[str, dict[str, Any]] = {}
+_SCRUB_FAILURES: list[ScrubFailure] = []
+SCRUB_RECORD_PREFIX = "EVIDENCE-INTEGRITY::trace-scrub-failed::"
 RESULTS_PATH = Path("test-results/results.json")
 INCOMPLETE = "incomplete"  # no call-phase report seen (interrupted, crashed, setup-only): never "passed"
 
@@ -178,6 +208,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     if not _is_controller() or config.option.collectonly:
         return
     RESULTS_PATH.unlink(missing_ok=True)
+    _SCRUB_FAILURES.clear()
     try:
         get_settings()
     except ConfigError as err:  # fail fast: no test may run (or send demo credentials) against a real target
@@ -205,7 +236,10 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         rec["outcome"] = "error"
     elif report.skipped and report.when in ("setup", "call"):
         rec["outcome"] = "xfailed" if hasattr(report, "wasxfail") else "skipped"
-        rec["reason"] = str(report.longrepr[-1]) if isinstance(report.longrepr, tuple) else ""
+        if hasattr(report, "wasxfail"):  # masked in _mask_report, like the skip tuple below
+            rec["reason"] = str(report.wasxfail)
+        else:
+            rec["reason"] = str(report.longrepr[-1]) if isinstance(report.longrepr, tuple) else ""
     elif report.passed and report.when == "call":
         rec["outcome"] = "passed"
 
@@ -222,16 +256,59 @@ def _write_results(session: pytest.Session, exitstatus: int) -> None:
         "browsers_param": [b for b in browsers if b in ("chromium", "firefox", "webkit")],
         "workers": str(getattr(session.config.option, "numprocesses", None) or 1),
     }
+    if _SCRUB_FAILURES:
+        meta["scrub_failures"] = len(_SCRUB_FAILURES)
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(json.dumps({"meta": meta, "tests": list(_RESULTS.values())}, indent=2, default=str))
+    records = [*_RESULTS.values(), *(_scrub_record(f) for f in _SCRUB_FAILURES)]
+    RESULTS_PATH.write_text(json.dumps({"meta": meta, "tests": records}, indent=2, default=str))
+
+
+def _scrub_record(failure: ScrubFailure) -> dict[str, Any]:
+    """Synthetic, clearly labelled record: outcome "incomplete" => the gate says INSUFFICIENT EVIDENCE."""
+    fate = "deleted" if failure.removed else "NOT deleted - remove it by hand before sharing artifacts"
+    return {
+        "test": f"{SCRUB_RECORD_PREFIX}{failure.path}",
+        "outcome": INCOMPLETE,
+        "duration": 0.0,
+        "trace": "",
+        "markers": "",
+        "synthetic": True,
+        "message": f"trace could not be scrubbed of secrets ({failure.reason}); file {fate}; "
+        "this run is not clean evidence",
+    }
+
+
+def _scrub_warning(failure: ScrubFailure) -> str:
+    fate = "deleted" if failure.removed else "COULD NOT BE DELETED (remove it before sharing artifacts)"
+    return (
+        f"WARNING: trace could not be scrubbed of secrets: {failure.path} ({failure.reason}); {fate}. "
+        "results.json flags this run as incomplete evidence."
+    )
+
+
+def pytest_report_header(config: pytest.Config) -> list[str]:
+    return [f"WARNING: {w}" for w in unsafe_secrets()]
+
+
+def pytest_terminal_summary(terminalreporter: Any, exitstatus: int, config: pytest.Config) -> None:
+    """Repeat masking warnings at the end of the run, where they are seen."""
+    lines = [f"WARNING: {w}" for w in unsafe_secrets()] + [_scrub_warning(f) for f in _SCRUB_FAILURES]
+    if lines and _is_controller():
+        terminalreporter.section("secret masking", sep="=", yellow=True, bold=True)
+        for line in lines:
+            terminalreporter.write_line(line, yellow=True, bold=True)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Write a traceability map (test -> req/risk IDs) for the coverage tooling."""
     if not _is_controller():
         return
-    # Traces record typed values (passwords) and form posts; mask them before they become artifacts.
-    scrub_traces(Path(session.config.getoption("--output", "test-results/playwright")))
+    # Traces record typed values (passwords), form posts, auth headers and cookies; mask them before they
+    # become artifacts. An unreadable/unscrubbable zip is deleted and flagged; it never aborts the session.
+    scrub = scrub_trace_dir(Path(session.config.getoption("--output", "test-results/playwright")))
+    _SCRUB_FAILURES[:] = scrub.failures
+    if scrub.failures and session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED  # evidence is incomplete: never exit 0
     # Allure stores the raw exception message (not the masked report), so scrub its files too.
     if alluredir := session.config.getoption("allure_report_dir", None):
         scrub_text_files(Path(alluredir))
@@ -244,4 +321,4 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if rows:  # the xdist controller has no items; keep the map from a collect-only run
         out.write_text(json.dumps(rows, indent=2))
     if _executes_tests(session.config):  # written even when nothing ran: 0 tests => INSUFFICIENT EVIDENCE
-        _write_results(session, int(exitstatus))
+        _write_results(session, int(session.exitstatus))

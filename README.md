@@ -50,10 +50,34 @@ Chromium, Firefox and WebKit, locally and in CI. Mobile coverage is emulation on
 - JUnit: `test-results/junit.xml`; summary: `scripts/summarise_results.py`
 - Allure: raw results in `test-results/allure-results`; HTML at `reports/allure/index.html` via `make allure` / `make allure-run` (needs Java + Allure CLI: `make allure-install`). Generated locally; the tree is gitignored and regenerable.
 - Evidence on failure: screenshot, Playwright trace, console errors, environment info, secrets redacted.
-- Configured secrets (`STANDARD_PASSWORD`, `ADMIN_PASSWORD`) are masked as `[REDACTED]`. This covers failure text and captured output in the terminal, JUnit, HTML and Allure, and the non-image entries of Playwright traces. Masking matches the raw, JSON-escaped and URL-encoded forms, including the browser's form encoding (`*` literal, `~` → `%7E`, space → `+`).
-  Known limits (fixes deferred to T-009):
-  - Skip and xfail reasons are not masked.
-  - Masking is plain substring replacement. A very short or common configured password (e.g. `a`, `true`, `id`) is over-masked: unrelated text is replaced too, which can corrupt Allure result JSON and Playwright trace JSON.
+- Secret masking (`framework/utils/redact.py`). Masked values are replaced by `[REDACTED]`.
+  **Masked:**
+  - Configured secrets (`STANDARD_PASSWORD`, `ADMIN_PASSWORD`) that are safe to mask. They are matched in raw, JSON-escaped and URL-encoded forms, including the browser's form encoding (`*` literal, `~` → `%7E`, space → `+`). They are masked in:
+    - failure text and captured output (terminal, `-ra` summary, JUnit, HTML, Allure, `results.json` `message`);
+    - skip and xfail reasons, from `pytest.skip`/`pytest.xfail` or the `skip`/`xfail` markers (`-ra` summary, JUnit, HTML, Allure, `results.json` `reason`);
+    - every non-image entry of Playwright traces.
+  - API tokens returned by the `user_token`/`admin_token` fixtures, in the failure text, captured output and skip reasons of the process that obtained them.
+  - In Playwright traces (`trace.network`, `trace.trace`, `resources/*`), these are masked by header or field, whatever the value. This covers browser traffic and the `api_request` APIRequestContext calls that pytest-playwright also traces:
+    - `Authorization`/`Proxy-Authorization` credentials (scheme kept: `Bearer [REDACTED]`);
+    - every cookie value in `Cookie` and `Set-Cookie` (cookie names and `Set-Cookie` attributes kept) and in the cookie arrays;
+    - `X-API-Key`/`X-Auth-Token`/`Api-Key` values;
+    - sensitive fields (`password`, `passwd`, `pwd`, `secret`, `*token`, `api_key`, `session`, `session_id`, `credentials`, ...) in form posts, JSON request/response bodies and URL query strings;
+    - the value of password inputs (and inputs with a sensitive name) in DOM snapshots;
+    - `fill`/`type` values and their log lines when they equal a configured secret. This applies even to secrets that are unsafe to mask.
+
+    Any credential value found this way (16 characters or more) is then masked wherever else it occurs in any trace of the run, e.g. a token in an `evaluate` result. Header names, JSON keys and the JSON structure are kept, and JSON files stay valid: JSON trace lines and Allure `*.json` files are masked value by value, then re-serialised.
+  - A trace zip that cannot be read or scrubbed (not a zip, truncated, CRC error) is **deleted**, never left as an artifact. The run warns `WARNING: trace could not be scrubbed of secrets: <path> (<reason>); deleted.` and adds a synthetic record `EVIDENCE-INTEGRITY::trace-scrub-failed::<path>` with outcome `incomplete` to `results.json`. The gate then reports INSUFFICIENT EVIDENCE (exit 3). pytest's exit code becomes 1 if it was 0, and `traceability.json` and `results.json` are still written.
+
+  **Minimum length rule:** a configured secret is substring-masked only if it has at least **8 characters**, is not one of the common words in `COMMON_WORDS` (e.g. `true`, `null`, `id`, `password`, `admin`, `changeme`, `12345678`), and is not a single repeated character. Otherwise it is **not** substring-masked: masking `id` or `true` everywhere would corrupt Allure and trace JSON and hide unrelated text. In that case the run prints `WARNING: <VAR> is <reason>; it cannot be masked safely ...` in the header and in a `secret masking` section of the terminal summary. Use a password of at least 8 characters that is not a common word.
+
+  **Not masked (known limits):**
+  - A short or common configured password (see the rule above) in free text: failure messages, captured output, skip/xfail reasons, Allure text and trace text. Field-based trace masking still applies.
+  - The DEMO default passwords when `STANDARD_PASSWORD`/`ADMIN_PASSWORD` are unset. They are public; field-based trace masking still hides them in form posts, password inputs and JSON `password` fields.
+  - API tokens obtained in xdist workers are unknown to the controller. A token echoed in a failure message can therefore remain in raw `allure-results` (which store the unmasked exception) on `-n` runs. Terminal, JUnit, HTML and `results.json` are masked.
+  - Tokens that never appear in a credential header or field in any trace of the run (for example only in rendered page text) are not masked in traces. Neither are other secrets that are not configured.
+  - Screenshots, screencast frames and other images are never scanned or altered.
+  - Masked trace resources keep their original `resources/<sha1>` file names, so the name no longer matches the content hash. The trace viewer does not check it.
+  - Evidence files (`test-results/evidence/*`) use `redact()`, which masks configured secrets plus `Bearer`/`password=`/`token=` text patterns.
 - `test-results/results.json` (read by the gate) belongs to the run that wrote it. Every run except `--collect-only` deletes the previous file at start. `--setup-only` and `--setup-plan` write nothing. A test is recorded `passed` only after a passed call phase; otherwise it is `incomplete`. `meta.exitstatus` holds pytest's exit code.
 
 ## CI/CD (`.github/workflows/`)
