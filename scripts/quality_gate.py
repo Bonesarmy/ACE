@@ -3,6 +3,8 @@
 Gates (env-configurable):
   run interrupted / internal error / usage error (meta.exitstatus 2, 3, 4) => INSUFFICIENT EVIDENCE
   any test without a call phase (outcome "incomplete")                     => INSUFFICIENT EVIDENCE
+  any synthetic EVIDENCE-INTEGRITY record (synthetic: true)                => INSUFFICIENT EVIDENCE
+    (named with its message; not counted as a test, an executed test or a browser run)
   GATE_MIN_EXECUTED (default 1)         - fewer executed tests => INSUFFICIENT EVIDENCE
   GATE_REQUIRED_BROWSERS (chromium)     - comma list; any missing => INSUFFICIENT EVIDENCE
   GATE_MAX_SKIP_RATIO (0.10)            - above => READY WITH RISKS
@@ -17,13 +19,25 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 res_path = Path(sys.argv[1] if len(sys.argv) > 1 else "test-results/results.json")
 if not res_path.exists():
     print("INSUFFICIENT EVIDENCE: no execution records found")
     raise SystemExit(3)
 data = json.loads(res_path.read_text())
-tests = data["tests"]
+INTEGRITY_PREFIX = "EVIDENCE-INTEGRITY::"
+
+
+def is_synthetic(t: dict[str, Any]) -> bool:
+    """Framework integrity record: `synthetic` is True (name prefix is a fallback if the field is absent)."""
+    if "synthetic" in t:
+        return t["synthetic"] is True
+    return str(t.get("test", "")).startswith(INTEGRITY_PREFIX)
+
+
+synthetic = [t for t in data["tests"] if is_synthetic(t)]
+tests = [t for t in data["tests"] if not is_synthetic(t)]
 exitstatus = data.get("meta", {}).get("exitstatus")
 reqs = json.loads(Path("docs/requirements.json").read_text())["requirements"]
 min_exec = int(os.getenv("GATE_MIN_EXECUTED", "1"))
@@ -66,6 +80,10 @@ else:
     if uncovered:
         verdict = "READY WITH RISKS"
         reasons.append(f"requirements without a passing test: {uncovered}")
+if synthetic:
+    verdict = "INSUFFICIENT EVIDENCE"
+    reasons.append(f"{len(synthetic)} evidence-integrity record(s): this run is not clean evidence")
+    reasons += [f"{t['test']}: {t.get('message', '(no message)')}" for t in synthetic]
 print(f"QUALITY GATE RECOMMENDATION: {verdict}")
 for r in reasons:
     print(f" - {r}")
