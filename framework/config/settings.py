@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -15,9 +15,10 @@ class Settings:
     base_url: str | None
     use_demo_app: bool
     standard_user: str
-    standard_password: str
+    # repr=False: failure tracebacks print fixture arguments, so the repr must never carry a password.
+    standard_password: str = field(repr=False)
     admin_user: str
-    admin_password: str
+    admin_password: str = field(repr=False)
     environment: str
 
 

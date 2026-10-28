@@ -17,9 +17,9 @@ Note: in this build the agents' work was carried out in one session following th
 ## Framework structure
 | Path | Purpose |
 |---|---|
-| `framework/config` | settings from env (`BASE_URL`, credentials; demo defaults only when `BASE_URL` is empty, otherwise missing credentials fail fast) |
+| `framework/config` | settings from env (`BASE_URL`, credentials; demo defaults only when `BASE_URL` is empty). `BASE_URL` without all four credentials stops the session before any test runs (pytest usage error, exit 4). Passwords are hidden from `repr(Settings)` |
 | `framework/core` | starts the demo server on a random port when `BASE_URL` is unset |
-| `framework/fixtures` | browser/page/API fixtures, xdist-safe data, evidence hooks |
+| `framework/fixtures` | browser/page/API fixtures, xdist-safe data, evidence hooks, `test-results/results.json` writer (see Reporting) |
 | `framework/pages`, `components` | page objects (login, dashboard, contact, catalogue) and nav component |
 | `framework/api` | `ItemsApi` client on Playwright `APIRequestContext` + Pydantic response models |
 | `framework/data` | seeded Faker factories, unique per worker |
@@ -50,6 +50,8 @@ Chromium, Firefox and WebKit, locally and in CI. Mobile coverage is emulation on
 - JUnit: `test-results/junit.xml`; summary: `scripts/summarise_results.py`
 - Allure: raw results in `test-results/allure-results`; HTML at `reports/allure/index.html` via `make allure` / `make allure-run` (needs Java + Allure CLI: `make allure-install`). Generated locally; the tree is gitignored and regenerable.
 - Evidence on failure: screenshot, Playwright trace, console errors, environment info, secrets redacted.
+- Configured secrets (`STANDARD_PASSWORD`, `ADMIN_PASSWORD`) are masked as `[REDACTED]`. This covers failure text and captured output in the terminal, JUnit, HTML and Allure, and the non-image entries of Playwright traces. Masking matches the raw, JSON-escaped and URL-encoded forms, including the browser's form encoding (`*` literal, `~` → `%7E`, space → `+`).
+- `test-results/results.json` (read by the gate) belongs to the run that wrote it. Every run except `--collect-only` deletes the previous file at start. `--setup-only` and `--setup-plan` write nothing. A test is recorded `passed` only after a passed call phase; otherwise it is `incomplete`. `meta.exitstatus` holds pytest's exit code.
 
 ## CI/CD (`.github/workflows/`)
 - `pr.yml` — lint, format, mypy, static test review, task validation; then smoke + API in parallel, quality gate, artifacts.
@@ -57,7 +59,7 @@ Chromium, Firefox and WebKit, locally and in CI. Mobile coverage is emulation on
 - `scheduled-regression.yml` — weekdays 02:00 UTC + manual, same matrix.
 - `visual-baselines.yml` — manual; captures ubuntu-latest screenshot candidates for human review (never auto-approved).
 
-Quality gate (`scripts/quality_gate.py`): every requirement needs a passing test on each required browser (`GATE_REQUIRED_BROWSERS`), critical failures block; outputs READY / READY WITH RISKS / NOT READY. Human approval is always required.
+Quality gate (`scripts/quality_gate.py`): every requirement needs a passing test on each required browser (`GATE_REQUIRED_BROWSERS`), critical failures block; outputs READY / READY WITH RISKS / NOT READY. It returns INSUFFICIENT EVIDENCE (exit 3) in these cases: no `results.json`; an interrupted, internal-error or usage-error run (`meta.exitstatus` 2/3/4); any `incomplete` test; fewer than `GATE_MIN_EXECUTED` executed tests; a required browser missing. Human approval is always required.
 
 ## Commands
 ```bash
