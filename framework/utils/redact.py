@@ -103,21 +103,33 @@ def configured_secrets() -> dict[str, str]:
     return {var: value for var in SECRET_ENV_VARS if (value := os.getenv(var))}
 
 
+def unsafe_secret_reasons() -> dict[str, str]:
+    """Configured secret env var -> why it cannot be masked safely. Never contains the value."""
+    return {var: why for var, value in configured_secrets().items() if (why := unsafe_reason(value))}
+
+
 def unsafe_secrets() -> list[str]:
     """One warning per configured secret that is not substring-masked. Never contains the value."""
     return [
         f"{var} is {why}; it cannot be masked safely and is NOT masked in free text (failure messages, "
         f"captured output, skip/xfail reasons, Allure, trace text). Use at least {MIN_SECRET_LENGTH} characters "
         "that are not a common word."
-        for var, value in configured_secrets().items()
-        if (why := unsafe_reason(value))
+        for var, why in unsafe_secret_reasons().items()
     ]
 
 
 def register_secret(value: str | None) -> None:
-    """Mask a value obtained during the run (e.g. an API token) in reports of this process."""
+    """Mask a value obtained during the run (API token, session cookie) in reports of this process.
+
+    xdist workers also hand their values to the controller (runtime_secrets()), which scrubs allure-results
+    and traces at the end of the session."""
     if value and len(value) >= MIN_TOKEN_LENGTH:
         _RUNTIME_SECRETS.add(value)
+
+
+def runtime_secrets() -> list[str]:
+    """Values registered with register_secret() in this process."""
+    return sorted(_RUNTIME_SECRETS)
 
 
 def secret_values(extra: Iterable[str] = ()) -> list[str]:
@@ -255,7 +267,9 @@ def _parse_json(text: str) -> tuple[bool, Any]:
 
 
 def _dump(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    """ensure_ascii=True: a lone UTF-16 surrogate (legal as a JSON \\udXXX escape, not encodable as UTF-8)
+    is written back as an escape instead of raising UnicodeEncodeError; the JSON stays equivalent."""
+    return json.dumps(obj, ensure_ascii=True, separators=(",", ":"))
 
 
 # --- Playwright trace archives ------------------------------------------------------------------------
@@ -556,6 +570,8 @@ def scrub_text_files(root: Path) -> int:
             else:
                 masked = _replace_all(text, values).encode("utf-8")
         if masked != data:
-            path.write_bytes(masked)
+            tmp = path.with_name(f".{path.name}.scrub-tmp")
+            tmp.write_bytes(masked)
+            os.replace(tmp, path)  # atomic: a reader never sees a half-written result file
             changed += 1
     return changed

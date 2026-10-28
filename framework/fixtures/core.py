@@ -20,11 +20,14 @@ from framework.pages.dashboard_page import DashboardPage
 from framework.pages.login_page import LoginPage
 from framework.reporting.evidence import PageEvidence, environment_info, write_failure_evidence
 from framework.utils.redact import (
+    MIN_SECRET_LENGTH,
     ScrubFailure,
     mask_secrets,
     register_secret,
+    runtime_secrets,
     scrub_text_files,
     scrub_trace_dir,
+    unsafe_secret_reasons,
     unsafe_secrets,
 )
 
@@ -140,8 +143,25 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     if rep.when == "call" and rep.failed and ev is not None:
         rep.sections.append(("console errors", "\n".join(ev.console_errors) or "none"))
         rep.sections.append(("network failures", "\n".join(ev.network_failures) or "none"))
+    if rep.when in ("setup", "call"):
+        _register_browser_cookies(item)
     _mask_report(rep)
     return rep
+
+
+def _register_browser_cookies(item: pytest.Item) -> None:
+    """Session cookies the browser obtained are runtime secrets too: mask them in this test's report and,
+    via the xdist hand-off, in allure-results and traces."""
+    funcargs = getattr(item, "funcargs", {})
+    context = funcargs.get("context") or getattr(funcargs.get("page"), "context", None)
+    if context is None:
+        return
+    try:
+        cookies = context.cookies()
+    except Exception:  # context already closed or browser gone: nothing left to read
+        return
+    for cookie in cookies:
+        register_secret(cookie.get("value"))
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_runtest_makereport")
@@ -184,6 +204,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 _RESULTS: dict[str, dict[str, Any]] = {}
 _SCRUB_FAILURES: list[ScrubFailure] = []
 SCRUB_RECORD_PREFIX = "EVIDENCE-INTEGRITY::trace-scrub-failed::"
+WORKER_SECRETS_KEY = "t009_runtime_secrets"  # xdist workeroutput key (in-memory execnet channel, never on disk)
 RESULTS_PATH = Path("test-results/results.json")
 INCOMPLETE = "incomplete"  # no call-phase report seen (interrupted, crashed, setup-only): never "passed"
 
@@ -215,6 +236,16 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         if _executes_tests(config):
             _write_results(session, int(pytest.ExitCode.USAGE_ERROR))
         raise pytest.UsageError(str(err)) from err
+    if os.getenv("BASE_URL") and (unsafe := unsafe_secret_reasons()):
+        # A real password that cannot be masked safely would reach reports and CI artifacts: stop (demo: warn).
+        if _executes_tests(config):
+            _write_results(session, int(pytest.ExitCode.USAGE_ERROR))
+        raise pytest.UsageError(
+            "BASE_URL is set but "
+            + "; ".join(f"{var} is {why}" for var, why in unsafe.items())
+            + f". Such a password cannot be masked safely in reports, traces and Allure results. Use at least "
+            f"{MIN_SECRET_LENGTH} characters that are not a common word (README: secret masking)."
+        )
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -299,9 +330,22 @@ def pytest_terminal_summary(terminalreporter: Any, exitstatus: int, config: pyte
             terminalreporter.write_line(line, yellow=True, bold=True)
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: Any) -> None:
+    """xdist controller: take over the runtime secrets (tokens, cookies) a worker obtained, so the final
+    allure-results/trace scrub masks them. A crashed worker sends nothing (README: known limits)."""
+    for value in getattr(node, "workeroutput", {}).get(WORKER_SECRETS_KEY, []):
+        register_secret(value)
+
+
+@pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """Write a traceability map (test -> req/risk IDs) for the coverage tooling."""
+    """Scrub artifacts, then write the traceability map and results.json.
+
+    trylast: runs after pytest's own session teardown (session fixtures, allure containers, browser close)."""
     if not _is_controller():
+        if hasattr(session.config, "workeroutput"):  # handed to the controller after this hook returns
+            session.config.workeroutput[WORKER_SECRETS_KEY] = runtime_secrets()
         return
     # Traces record typed values (passwords), form posts, auth headers and cookies; mask them before they
     # become artifacts. An unreadable/unscrubbable zip is deleted and flagged; it never aborts the session.

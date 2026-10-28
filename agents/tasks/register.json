@@ -598,7 +598,7 @@
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
       "priority": "P2",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
@@ -607,6 +607,7 @@
         "docs/defect-register.md"
       ],
       "handoffs": [
+        "agents/handoffs/T-009-security-engineer.json",
         "agents/handoffs/T-009-security-engineer.json"
       ],
       "history": [
@@ -639,6 +640,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Not approved yet. Reviewer finding 1 reproduced by me on 51f4212 (scratch copy, probe test echoing user_token in a failure message): serial run masks it in allure-results, but with -n 2 --alluredir (the CI configuration in main.yml/pr.yml, which use vars.BASE_URL and upload test-results/) the raw 32-char token remains in an allure-results file. This is an RSK-11 leak into CI artifacts, fixable in core.py/redact.py (per-worker allure scrub). Must-fix: (1) runtime tokens masked in allure-results under xdist; (2) lone-surrogate trace lines must not raise UnicodeEncodeError and delete clean traces (e.g. ensure_ascii=True); (3) unsafe configured secret + BASE_URL set => usage error (exit 4) before tests run; warning stays on demo; (4) log S1-S4 as DEF rows in docs/defect-register.md (lock granted). Handoff corrections: say 'printed twice' only without -q; disclose findings 2 and 3 (summarise_results.py counts the EVIDENCE-INTEGRITY record; that fix goes to T-012). Acceptance criteria updated in the register. Everything else verified: 79 passed (-n 4) for the new test files."
+        },
+        {
+          "at": "2026-10-28T12:30:02+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-009-security-engineer.json"
         }
       ]
     },

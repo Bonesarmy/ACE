@@ -405,3 +405,139 @@ def test_skip_and_xfail_reasons_masked_in_every_report(inner_project: Path) -> N
     reasons = {t["test"].split("::")[-1]: (t["outcome"], t.get("reason", "")) for t in data["tests"]}
     assert set(reasons) == {"test_skip_in_body", "test_skip_marker", "test_xfail_in_body", "test_xfail_marker"}
     assert all(MASK in reason for _, reason in reasons.values()), reasons
+
+
+# --- T-009 round 2: worker secrets under xdist, lone surrogates, unsafe password on a real target ---------
+
+XDIST_TESTS = """
+    from pathlib import Path
+
+    import pytest
+    from playwright.sync_api import expect
+
+    from framework.pages.login_page import LoginPage
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_echoes_api_token(user_token):
+        Path("handoff").mkdir(exist_ok=True)
+        Path("handoff/token.txt").write_text(user_token)  # outside every report path
+        assert user_token == "a token the demo app never issues", f"token was {user_token}"
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_echoes_session_cookie(page, settings):
+        login = LoginPage(page)
+        login.open()
+        login.login(settings.standard_user, settings.standard_password)
+        expect(page.get_by_test_id("welcome")).to_be_visible()
+        cookie = next(c["value"] for c in page.context.cookies() if c["name"] == "session")
+        Path("handoff").mkdir(exist_ok=True)
+        Path("handoff/cookie.txt").write_text(cookie)
+        assert cookie == "a cookie the demo app never sets", f"cookie was {cookie}"
+"""
+
+
+def _leaks(project: Path, value: str) -> list[str]:
+    """Files under project (excluding handoff/) holding value; zip entries are read decompressed."""
+    hits = []
+    for path in project.rglob("*"):
+        if not path.is_file() or "handoff" in path.parts:
+            continue
+        if path.suffix == ".zip":
+            with zipfile.ZipFile(path) as z:
+                hits += [f"{path}!{n}" for n in z.namelist() if value.encode() in z.read(n)]
+        elif value.encode() in path.read_bytes():
+            hits.append(str(path))
+    return hits
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_worker_token_and_cookie_masked_under_xdist(inner_project: Path) -> None:
+    """The CI configuration (-n 2 --alluredir): values obtained in workers must not reach any artifact."""
+    _write_tests(inner_project, XDIST_TESTS)
+    reports = ["-ra", "--junitxml", "out/junit.xml", "--html", "out/report.html", "--self-contained-html"]
+    run = _pytest(inner_project, "-n", "2", *reports, "--alluredir", "out/allure", "--tracing", "on")
+    assert run.returncode == 1, run.stdout + run.stderr  # both inner tests really failed, echoing the value
+    token = (inner_project / "handoff/token.txt").read_text()
+    cookie = (inner_project / "handoff/cookie.txt").read_text()
+    assert min(len(token), len(cookie)) >= 16
+    assert _leaks(inner_project, token) == []
+    assert _leaks(inner_project, cookie) == []
+    assert token not in run.stdout + run.stderr
+    assert cookie not in run.stdout + run.stderr
+    allure_text = "".join(p.read_text() for p in (inner_project / "out/allure").glob("*-result.json"))
+    assert "token was [REDACTED]" in allure_text  # the echoed messages reached Allure, masked
+    assert "cookie was [REDACTED]" in allure_text
+    assert list((inner_project / "out/pw").rglob("trace.zip"))  # traces were written and scanned too
+
+
+SURROGATE_TESTS = """
+    import json
+    import os
+    import zipfile
+    from pathlib import Path
+
+    import pytest
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    @pytest.mark.parametrize("engine", ["chromium"])
+    def test_records_a_trace(request, engine):
+        out = Path(request.config.getoption("--output")) / "t"
+        out.mkdir(parents=True, exist_ok=True)
+        event = {"type": "before", "callId": "call@1", "method": "fill",
+                 "params": {"value": os.environ["STANDARD_PASSWORD"], "note": "half an emoji \\ud83d"}}
+        with zipfile.ZipFile(out / "trace.zip", "w") as z:
+            z.writestr("trace.trace", json.dumps(event) + "\\n")  # json.dumps escapes the lone surrogate
+        assert engine == "chromium"
+"""
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_lone_surrogate_trace_line_is_scrubbed_not_deleted(inner_project: Path) -> None:
+    _write_tests(inner_project, SURROGATE_TESTS)
+    run = _pytest(inner_project, STANDARD_PASSWORD="Surrogate-Secret-7")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "could not be scrubbed" not in run.stdout
+    trace = inner_project / "out/pw/t/trace.zip"
+    assert trace.is_file()  # scrubbed in place, not deleted
+    with zipfile.ZipFile(trace) as z:
+        events = [json.loads(line) for line in _jsonl_lines(z)]
+    assert events[0]["params"] == {"value": MASK, "note": "half an emoji \ud83d"}  # masked; surrogate intact
+    results = inner_project / "test-results/results.json"
+    assert not [t for t in json.loads(results.read_text())["tests"] if t["test"].startswith(SCRUB_RECORD)]
+    gate = _gate(results)
+    assert gate.returncode == 0, gate.stdout  # a clean run is not INSUFFICIENT EVIDENCE
+
+
+REAL_TARGET_TESTS = """
+    from pathlib import Path
+
+    import pytest
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_body(settings):
+        Path("body-ran").touch()
+        assert settings.base_url
+"""
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize("password", ["id", "true", "aaaaaaaaaa", "changeme"])
+def test_unsafe_password_on_real_target_stops_session(inner_project: Path, password: str) -> None:
+    """No test may run (nothing is sent to target.invalid): exit 4 before the first test."""
+    _write_tests(inner_project, REAL_TARGET_TESTS)
+    creds = {"STANDARD_USER": "qa-user", "ADMIN_USER": "qa-admin", "ADMIN_PASSWORD": "Adm1n-Long-Enough"}
+    run = _pytest(inner_project, BASE_URL="https://target.invalid", STANDARD_PASSWORD=password, **creds)
+    assert run.returncode == 4, run.stdout + run.stderr
+    assert "BASE_URL is set but STANDARD_PASSWORD is" in run.stderr
+    assert "cannot be masked safely" in run.stderr
+    assert not (inner_project / "body-ran").exists()
+    results = inner_project / "test-results/results.json"
+    assert json.loads(results.read_text())["meta"]["exitstatus"] == 4
+    assert _gate(results).returncode == 3
