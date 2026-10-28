@@ -580,6 +580,7 @@
         "framework/fixtures/core.py",
         "tests/security/test_trace_scrubbing.py",
         "README.md",
+        "docs/defect-register.md",
         "agents/handoffs/T-009-security-engineer.json"
       ],
       "acceptance_criteria": [
@@ -589,16 +590,21 @@
         "a configured password shorter than a documented minimum length (or a common word) is not blindly substring-masked: the run warns visibly that it cannot be masked safely, and allure-results and trace JSON stay valid (parseable) after scrubbing",
         "configured secrets in pytest.skip/xfail reasons are masked in the -ra summary, junit.xml, report.html, allure-results and results.json",
         "README masking statement lists exactly what is and is not masked after this change",
+        "with xdist (-n 2 --alluredir, as in .github/workflows/main.yml and pr.yml) API tokens and cookie values obtained in workers are masked in allure-results, junit.xml, report.html and traces (0 occurrences of a runtime token echoed in a failure message)",
+        "a trace line containing a lone UTF-16 surrogate is scrubbed without a UnicodeEncodeError; a clean run is not deleted or flagged INSUFFICIENT EVIDENCE for that reason",
+        "when BASE_URL is set and a configured password is unsafe to mask (below the documented minimum length, common word or repeated character), the session stops with a usage error (exit 4) before any test runs; on the demo app it remains a visible warning",
+        "the T-009 findings S1-S4 are logged as DEF rows in docs/defect-register.md (severity, found in T-009, fix, regression tests); existing rows unchanged",
         "tests carry req/risk markers, follow CLAUDE.md rules, and fail against the T-008 code",
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
         "tests/security/test_trace_scrubbing.py",
-        "README.md"
+        "README.md",
+        "docs/defect-register.md"
       ],
       "handoffs": [
         "agents/handoffs/T-009-security-engineer.json"
@@ -627,6 +633,12 @@
           "status": "REVIEW",
           "by": "security-engineer",
           "note": "handoff agents/handoffs/T-009-security-engineer.json"
+        },
+        {
+          "at": "2026-10-28T12:16:37+00:00",
+          "status": "IN_PROGRESS",
+          "by": "test-lead",
+          "note": "Not approved yet. Reviewer finding 1 reproduced by me on 51f4212 (scratch copy, probe test echoing user_token in a failure message): serial run masks it in allure-results, but with -n 2 --alluredir (the CI configuration in main.yml/pr.yml, which use vars.BASE_URL and upload test-results/) the raw 32-char token remains in an allure-results file. This is an RSK-11 leak into CI artifacts, fixable in core.py/redact.py (per-worker allure scrub). Must-fix: (1) runtime tokens masked in allure-results under xdist; (2) lone-surrogate trace lines must not raise UnicodeEncodeError and delete clean traces (e.g. ensure_ascii=True); (3) unsafe configured secret + BASE_URL set => usage error (exit 4) before tests run; warning stays on demo; (4) log S1-S4 as DEF rows in docs/defect-register.md (lock granted). Handoff corrections: say 'printed twice' only without -q; disclose findings 2 and 3 (summarise_results.py counts the EVIDENCE-INTEGRITY record; that fix goes to T-012). Acceptance criteria updated in the register. Everything else verified: 79 passed (-n 4) for the new test files."
         }
       ]
     },
@@ -656,7 +668,7 @@
         "make quality passes"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_task_lock_paths.py",
@@ -689,6 +701,100 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-010-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T12:16:21+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 5 ACs met (c885b1d, merged 51f4212). Spot-checked on a register copy: '../x' and 'tests/*.py' rejected with clear errors (exit 1); './scripts//tasks.py' normalises and conflicts with T-010's lock; 79 passed for test_task_lock_paths + test_trace_scrubbing + test_framework_guards with -n 4; validate on the live register is valid. Reviewer finding 1 confirmed (' scripts/tasks.py' accepted and ASSIGNED while scripts/tasks.py was locked), but it is outside the ACs and needs malformed input: deferred to T-011 with finding 2 (worktree absolute paths). Open questions: whole-repo '.' lock kept (fail-safe); fail-closed on invalid entries kept; Windows backslashes to be rejected (T-011); pass-on-both normalisation tests kept as regression guards; no README change needed."
+        },
+        {
+          "at": "2026-10-28T12:16:21+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved; docs/defect-register.md lock released (S1-S4 to be logged by T-009 rework)."
+        }
+      ]
+    },
+    {
+      "id": "T-011",
+      "objective": "Harden lock-path validation in scripts/tasks.py: reject leading/trailing whitespace, backslashes and control characters, and reject (or map) absolute paths inside git worktrees of the repo so they cannot bypass locks (T-010 review findings 1, 2)",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-010-qa-architect.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md",
+        "agents/handoffs/T-011-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "a locked path whose stripped form differs from the input, or containing a backslash or control character, is rejected by new and validate with a clear error",
+        "an absolute path inside .claude/worktrees/<name>/ (or any git worktree of the repo) is either rejected or mapped to its repo-relative path; either way it conflicts with the same repo-relative lock",
+        "the T-010 rules ('.' locks whole repo, fail-closed on invalid entries) are unchanged and still tested",
+        "regression tests traced with defect('DEF-011') fail on 51f4212 and pass after the fix; DEF-011 row updated to cite T-011",
+        "tasks.py validate reports the live register valid; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T12:16:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-012",
+      "objective": "Report evidence-integrity records correctly: quality_gate.py names synthetic EVIDENCE-INTEGRITY records (e.g. trace-scrub-failed) with their message instead of the generic 'never reached the call phase', and summarise_results.py excludes them from executed counts and reports them separately (T-009 review finding 3 and open question)",
+      "requirements": [],
+      "risks": [],
+      "agent": "reporting-agent",
+      "inputs": [
+        "agents/handoffs/T-009-security-engineer.json"
+      ],
+      "dependencies": [
+        "T-009"
+      ],
+      "deliverables": [
+        "scripts/quality_gate.py",
+        "scripts/summarise_results.py",
+        "tests/regression/test_gate_reporting.py",
+        "agents/handoffs/T-012-reporting-agent.json"
+      ],
+      "acceptance_criteria": [
+        "a results.json with a synthetic EVIDENCE-INTEGRITY record still gates as INSUFFICIENT EVIDENCE (exit 3) and the gate output names the record and its message",
+        "summarise_results.py does not count synthetic records as executed tests and prints an evidence-integrity section when any exist",
+        "verdicts and exit codes for runs without synthetic records are unchanged (regression tests for READY, READY WITH RISKS, NOT READY, INSUFFICIENT EVIDENCE)",
+        "tests carry req/risk or defect markers, use tmp_path, never touch the real test-results/",
+        "make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/quality_gate.py",
+        "scripts/summarise_results.py",
+        "tests/regression/test_gate_reporting.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T12:16:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
