@@ -1,0 +1,7 @@
+{"task_id":"T-007","agent":"security-engineer","inputs_and_dependencies":["T-005","risk-register","coverage-matrix"],
+"files_changed":["demo_app/app.py","framework/core/server.py","tests/security/test_https.py","tests/accessibility/test_a11y.py","tests/api/test_items_api.py","tests/responsive/test_responsive.py","tests/regression/test_performance_observations.py",".github/workflows/main.yml",".github/workflows/pr.yml","docs/*"],
+"test_cases":["test_focus_moves_to_first_invalid_field_after_failed_submit","test_session_cookie_secure_httponly_samesite_over_https","test_https_security_headers","test_page_beyond_last_returns_empty_list","test_delete_requires_valid_token","test_admin_can_delete_any_users_item","test_concurrent_api_demo_smoke","test_login_works_on_emulated_device (5 devices)"],
+"requirement_ids":["REQ-NFR-SEC-06","REQ-NFR-A11Y-01","REQ-API-02","REQ-API-03","REQ-API-05","REQ-NFR-RESP-02"],
+"execution_evidence":["DEF-007 regression failed on pre-fix app, passes after fix","local 3-browser: 208/208 passed, gate READY","GitHub Actions run 40630900820 (4ccad92): 96 passed per browser, Allure HTML artifacts uploaded"],
+"risks_and_issues":["Accepted residual: real target, real devices, AT audit, pen test, load test"],
+"completion_status":"REVIEW","next_action":"Test Lead: review and approve T-007; human approves release"}

@@ -61,3 +61,8 @@ Real mobile devices; HTTPS Secure cookie (REQ-NFR-SEC-06); load/stress; manual a
 
 ## Final CI run (visual enabled)
 [40629495492](https://github.com/Bonesarmy/ACE/actions/runs/40629495492) (push, 4a36c0e): **success** — quality ✓; regression chromium 83 passed, firefox 83 passed, webkit 83 passed (each includes 2 visual tests against `tests/visual/baselines-ci` and the EXP-001 regression tests). 0 failed, 0 skipped.
+
+## Update — risk-gap closure (commit 4ccad92)
+- Local 3-browser run: **208/208 passed**; gate **READY**.
+- CI: [Main validation 40630900820](https://github.com/Bonesarmy/ACE/actions/runs/40630900820) — success, chromium/firefox/webkit each **96 passed**, gate READY; Allure HTML artifacts `allure-report-regression-{chromium,firefox,webkit}`.
+- New tests: `test_focus_moves_to_first_invalid_field_after_failed_submit` (DEF-007; verified failing before fix), `test_session_cookie_secure_httponly_samesite_over_https`, `test_https_security_headers` ×3, `test_page_beyond_last_returns_empty_list`, `test_delete_requires_valid_token` ×2, `test_admin_can_delete_any_users_item`, `test_concurrent_api_demo_smoke` (demo smoke, NOT a load test), device matrix extended to 5 profiles.

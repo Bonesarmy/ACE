@@ -75,18 +75,15 @@ To use a real target: copy `.env.example` to `.env`, set `BASE_URL` and credenti
 Flask "Demo Shop": home, login (standard/admin/locked users), dashboard, admin, contact form, catalogue with search, JSON items API with bearer tokens, `/openapi.json`. Its credentials are public demo values only.
 
 ## Latest real result (demo, 2026-10-28)
-- Local: `make allure-run` (chromium + firefox + webkit, 2 workers) — **179/179 passed**, Allure HTML generated.
-- GitHub Actions run [40629495492](https://github.com/Bonesarmy/ACE/actions/runs/40629495492): **success** — chromium, firefox and webkit each 83 passed, visual tests included.
-- Exploratory session EXP-001: 5 defects found; 4 fixed with regression tests, DEF-007 open.
-- Release assessment: **READY WITH RISKS (demo scope)**. See `docs/execution-report.md` and `docs/release-assessment.md`.
+- Local: chromium + firefox + webkit — **208/208 passed**, Allure HTML generated, quality gate **READY**.
+- GitHub Actions run [40630900820](https://github.com/Bonesarmy/ACE/actions/runs/40630900820): **success** — each browser 96 passed (visual + HTTPS included); Allure HTML uploaded as artifacts.
+- Defects DEF-001…007 fixed with regression tests. Release still needs human approval.
 
 ## Known limitations
-- DEF-007 open: after an invalid contact submit, focus is not moved to the errors.
-- The Secure cookie flag (REQ-NFR-SEC-06) is not verified, because the demo runs on HTTP only.
-- Accessibility testing is automated plus one exploratory keyboard pass. No screen-reader or assistive-technology testing.
-- No load, stress or penetration testing. Performance figures are localhost observations only.
-- Mobile testing is emulation only.
-- Allure HTML is generated locally, not in CI.
+- No real target system has been tested; everything runs against the bundled demo app.
+- HTTPS checks use a self-signed certificate generated at test time, not real TLS/CDN config.
+- Accessibility is automated (axe) plus keyboard and focus checks. No screen-reader or assistive-technology audit.
+- No load, stress or penetration testing. The concurrency check is a demo smoke only.
+- Mobile testing is emulation only (5 device profiles), not real devices.
 - Visual baselines are tied to the OS image. Re-capture them if the runner image changes.
 - The agents' work was simulated in one session, not run as separate agents.
-- No real target system has been tested.

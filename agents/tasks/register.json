@@ -386,6 +386,71 @@
           "note": ""
         }
       ]
+    },
+    {
+      "id": "T-007",
+      "objective": "Close feasible risk gaps (DEF-007, SEC-06 HTTPS, API auth/pagination, device matrix, Allure in CI)",
+      "requirements": [
+        "REQ-NFR-SEC-06",
+        "REQ-NFR-A11Y-01",
+        "REQ-API-02",
+        "REQ-API-03",
+        "REQ-NFR-RESP-02"
+      ],
+      "risks": [
+        "RSK-03",
+        "RSK-04",
+        "RSK-08",
+        "RSK-09",
+        "RSK-12",
+        "RSK-14"
+      ],
+      "agent": "security-engineer",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "tests/security/test_https.py",
+        "demo_app/app.py",
+        ".github/workflows/main.yml"
+      ],
+      "acceptance_criteria": [
+        "new tests pass on 3 browsers locally and in CI",
+        "gate follows real results"
+      ],
+      "priority": "P1",
+      "status": "REVIEW",
+      "files_locked": [
+        "tests/security/test_https.py"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-007-security-engineer.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T04:22:11+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T04:22:11+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "risk gap closure"
+        },
+        {
+          "at": "2026-10-28T04:22:11+00:00",
+          "status": "IN_PROGRESS",
+          "by": "security-engineer",
+          "note": "start"
+        },
+        {
+          "at": "2026-10-28T04:22:11+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-007-security-engineer.json"
+        }
+      ]
     }
   ]
 }

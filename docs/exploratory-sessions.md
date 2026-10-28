@@ -25,11 +25,11 @@ Environment: demo app started locally (`create_app().run(port=5055)`, then a fre
 | 11 | DELETE seed item as standard user / bogus token | 403 / 401 (OK) |
 | 12 | 320px viewport, `/catalogue` with the 100-char item | horizontal overflow; same pages on a fresh app (no long item) had none → **DEF-006** |
 | 13 | Login tab order (WebKit, Chromium) | Home → Contact → Log in (nav) → username → password → submit (logical) |
-| 14 | Invalid `/contact` submit | focus lands on `BODY`; error summary is `role="alert"` but focus is not moved → **DEF-007** (open) |
+| 14 | Invalid `/contact` submit | focus lands on `BODY`; error summary is `role="alert"` but focus is not moved → **DEF-007** (fixed later same day) |
 | 15 | Back after successful contact submit | returns to form with values retained (browser cache; no duplicate submit observed) |
 | 16 | Username `" standard_user "` | logs in (server trims username — acceptable) |
 | 17 | `GET /logout` | 302; logout is a GET (cross-site logout possible) — security observation, not raised for demo |
 
 ### Outcomes
-- Defects raised: DEF-003 … DEF-007 (see `docs/defect-register.md`). DEF-003/004/005/006 fixed in `demo_app/app.py` and covered by `tests/regression/test_exploratory_findings.py` (verified: 4 of those tests fail against the pre-fix app, all pass after). DEF-007 left open.
+- Defects raised: DEF-003 … DEF-007 (see `docs/defect-register.md`). DEF-003/004/005/006 fixed in `demo_app/app.py` and covered by `tests/regression/test_exploratory_findings.py` (verified: 4 of those tests fail against the pre-fix app, all pass after). DEF-007 fixed afterwards (autofocus on first invalid field) with regression test `test_focus_moves_to_first_invalid_field_after_failed_submit` in tests/accessibility/test_a11y.py (failed pre-fix, passes after).
 - Not explored: concurrency/race on delete, session fixation, file uploads (none exist), real screen readers.
