@@ -601,7 +601,7 @@
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
       "priority": "P2",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
@@ -611,6 +611,7 @@
         "framework/api/client.py"
       ],
       "handoffs": [
+        "agents/handoffs/T-009-security-engineer.json",
         "agents/handoffs/T-009-security-engineer.json",
         "agents/handoffs/T-009-security-engineer.json"
       ],
@@ -656,6 +657,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Round 2 (b98fee1): my four must-fixes verified by reviewer, but blocker B1 reproduced by me on a scratch export of b98fee1: -n 2 --alluredir with a probe echoing user_token, SIGINT to the controller after 12s -> exit 2, 2 allure-results files hold raw tokens; the same probe without interruption -> 0. CI uploads with if: always() and pr.yml has cancel-in-progress, so cancelled runs are routine: RSK-11 leak into artifacts, same bar as round 1. Must-fix: (1) stream each worker's newly registered secrets to the controller with every test report (custom report attribute, registered in the controller's pytest_runtest_logreport; not emitted to junit/html/results.json), keep workeroutput as a second channel; (2) if any worker ends without its final handover (crash/interrupt), add an EVIDENCE-INTEGRITY record (and scrub or remove allure-results if any secret may be unknown) - closes N1; (3) N2: register tokens from ItemsApi.token()/login() (framework/api/client.py lock granted). Handoff: fix the 112->113 count, replace 'This also holds under xdist' with the exact verified scope, list interrupted/crashed evidence. New tests must fail on b98fee1. Accepted: open question (a) exact-match common words; (b) closed by (1)-(2), no regex sweep."
+        },
+        {
+          "at": "2026-10-28T12:58:32+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-009-security-engineer.json"
         }
       ]
     },

@@ -170,7 +170,21 @@ def pytest_runtest_makereport_mask_outermost(item: pytest.Item, call: pytest.Cal
     wrapper ran, so mask once more before any report consumer sees it (masking is idempotent)."""
     rep = yield
     _mask_report(rep)
+    if not _is_controller():
+        _stream_new_secrets(rep)
     return rep
+
+
+def _stream_new_secrets(rep: pytest.TestReport) -> None:
+    """xdist worker: attach the runtime secrets registered since the previous report to this report.
+
+    xdist serialises the whole report __dict__, so the values reach the controller with every report (even
+    when the run is later interrupted or the worker crashes). The controller pops the attribute in a tryfirst
+    pytest_runtest_logreport, before junit/html/results.json/terminal see the report."""
+    new = [v for v in runtime_secrets() if v not in _STREAMED]
+    if new:
+        setattr(rep, REPORT_SECRETS_ATTR, new)
+        _STREAMED.update(new)
 
 
 def _mask_report(rep: pytest.TestReport) -> None:
@@ -203,8 +217,15 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 _RESULTS: dict[str, dict[str, Any]] = {}
 _SCRUB_FAILURES: list[ScrubFailure] = []
-SCRUB_RECORD_PREFIX = "EVIDENCE-INTEGRITY::trace-scrub-failed::"
+INTEGRITY_PREFIX = "EVIDENCE-INTEGRITY::"
+SCRUB_RECORD_PREFIX = f"{INTEGRITY_PREFIX}trace-scrub-failed::"
 WORKER_SECRETS_KEY = "t009_runtime_secrets"  # xdist workeroutput key (in-memory execnet channel, never on disk)
+REPORT_SECRETS_ATTR = "_t009_runtime_secrets"  # per-report stream worker -> controller (popped on arrival)
+_STREAMED: set[str] = set()  # worker: values already sent with an earlier report
+_WORKERS_UP: set[str] = set()  # controller: xdist workers that started
+_HANDED_OVER: set[str] = set()  # controller: workers whose final workeroutput hand-over arrived
+_IN_PROGRESS: set[str] = set()  # controller: tests started (logstart) but not finished (logfinish)
+_INTEGRITY: list[tuple[str, str]] = []  # controller: (record name suffix, message) for other integrity issues
 RESULTS_PATH = Path("test-results/results.json")
 INCOMPLETE = "incomplete"  # no call-phase report seen (interrupted, crashed, setup-only): never "passed"
 
@@ -230,6 +251,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         return
     RESULTS_PATH.unlink(missing_ok=True)
     _SCRUB_FAILURES.clear()
+    _INTEGRITY.clear()
     try:
         get_settings()
     except ConfigError as err:  # fail fast: no test may run (or send demo credentials) against a real target
@@ -248,12 +270,16 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         )
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Aggregate per-test outcome on the controller (works with xdist).
 
+    tryfirst: first take (and remove) the worker's streamed runtime secrets, so no report consumer sees them.
     A test is "passed" only after a passed call-phase report; without one it stays "incomplete"."""
     if not _is_controller():
         return
+    for value in report.__dict__.pop(REPORT_SECRETS_ATTR, None) or []:
+        register_secret(value)
     props = dict(report.user_properties)
     rec = _RESULTS.setdefault(
         report.nodeid,
@@ -289,8 +315,14 @@ def _write_results(session: pytest.Session, exitstatus: int) -> None:
     }
     if _SCRUB_FAILURES:
         meta["scrub_failures"] = len(_SCRUB_FAILURES)
+    if _INTEGRITY:
+        meta["evidence_integrity_issues"] = len(_INTEGRITY)
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    records = [*_RESULTS.values(), *(_scrub_record(f) for f in _SCRUB_FAILURES)]
+    records = [
+        *_RESULTS.values(),
+        *(_scrub_record(f) for f in _SCRUB_FAILURES),
+        *(_integrity_record(name, message) for name, message in _INTEGRITY),
+    ]
     RESULTS_PATH.write_text(json.dumps({"meta": meta, "tests": records}, indent=2, default=str))
 
 
@@ -309,6 +341,19 @@ def _scrub_record(failure: ScrubFailure) -> dict[str, Any]:
     }
 
 
+def _integrity_record(name: str, message: str) -> dict[str, Any]:
+    """Synthetic record like _scrub_record: outcome "incomplete" => the gate says INSUFFICIENT EVIDENCE."""
+    return {
+        "test": f"{INTEGRITY_PREFIX}{name}",
+        "outcome": INCOMPLETE,
+        "duration": 0.0,
+        "trace": "",
+        "markers": "",
+        "synthetic": True,
+        "message": message,
+    }
+
+
 def _scrub_warning(failure: ScrubFailure) -> str:
     fate = "deleted" if failure.removed else "COULD NOT BE DELETED (remove it before sharing artifacts)"
     return (
@@ -324,18 +369,76 @@ def pytest_report_header(config: pytest.Config) -> list[str]:
 def pytest_terminal_summary(terminalreporter: Any, exitstatus: int, config: pytest.Config) -> None:
     """Repeat masking warnings at the end of the run, where they are seen."""
     lines = [f"WARNING: {w}" for w in unsafe_secrets()] + [_scrub_warning(f) for f in _SCRUB_FAILURES]
+    lines += [f"WARNING: {INTEGRITY_PREFIX}{name}: {message}" for name, message in _INTEGRITY]
     if lines and _is_controller():
         terminalreporter.section("secret masking", sep="=", yellow=True, bold=True)
         for line in lines:
             terminalreporter.write_line(line, yellow=True, bold=True)
 
 
+def _node_id(node: Any) -> str:
+    return str(getattr(getattr(node, "gateway", None), "id", None) or node)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodeready(node: Any) -> None:
+    _WORKERS_UP.add(_node_id(node))
+
+
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node: Any, error: Any) -> None:
-    """xdist controller: take over the runtime secrets (tokens, cookies) a worker obtained, so the final
-    allure-results/trace scrub masks them. A crashed worker sends nothing (README: known limits)."""
-    for value in getattr(node, "workeroutput", {}).get(WORKER_SECRETS_KEY, []):
-        register_secret(value)
+    """xdist controller: the worker's final hand-over (second channel after the per-report stream).
+
+    A crashed or interrupted worker never sends it; pytest_sessionfinish flags that."""
+    output = getattr(node, "workeroutput", None) or {}
+    if WORKER_SECRETS_KEY in output:
+        _HANDED_OVER.add(_node_id(node))
+        for value in output[WORKER_SECRETS_KEY]:
+            register_secret(value)
+
+
+def pytest_runtest_logstart(nodeid: str, location: Any) -> None:
+    if _is_controller():
+        _IN_PROGRESS.add(nodeid)
+
+
+def pytest_runtest_logfinish(nodeid: str, location: Any) -> None:
+    if _is_controller():
+        _IN_PROGRESS.discard(nodeid)
+
+
+def _check_worker_handover(alluredir: Path | None) -> None:
+    """Flag workers that ended without their final hand-over; remove allure-results if a secret may be unknown.
+
+    Every secret registered inside a test reaches the controller with that test's next report. Only a test
+    that was still running when its worker died or was interrupted can hold secrets the controller never
+    received, and allure-results store raw exception text that cannot be masked without knowing the value
+    (a pattern sweep would over-mask). So in that case the allure-results are removed, not scrubbed. Traces
+    are kept: their credentials are masked by header/field, independent of the registry."""
+    missing = sorted(_WORKERS_UP - _HANDED_OVER)
+    for worker in missing:
+        _INTEGRITY.append(
+            (
+                f"worker-handover-missing::{worker}",
+                f"xdist worker {worker} ended without its final hand-over (crashed or interrupted); its streamed "
+                "runtime secrets were used for masking, but this run is not clean evidence",
+            )
+        )
+    if not missing or not _IN_PROGRESS or alluredir is None or not alluredir.exists():
+        return
+    removed = 0
+    for path in sorted(alluredir.rglob("*"), reverse=True):
+        if path.is_file():
+            path.unlink()
+            removed += 1
+    running = ", ".join(sorted(_IN_PROGRESS)[:5])
+    _INTEGRITY.append(
+        (
+            f"allure-results-removed::{alluredir}",
+            f"{removed} allure-results file(s) removed: test(s) still running when a worker ended ({running}) may "
+            "hold runtime secrets the controller never received",
+        )
+    )
 
 
 @pytest.hookimpl(trylast=True)
@@ -347,14 +450,16 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         if hasattr(session.config, "workeroutput"):  # handed to the controller after this hook returns
             session.config.workeroutput[WORKER_SECRETS_KEY] = runtime_secrets()
         return
+    alluredir = session.config.getoption("allure_report_dir", None)
+    _check_worker_handover(Path(alluredir) if alluredir else None)
     # Traces record typed values (passwords), form posts, auth headers and cookies; mask them before they
     # become artifacts. An unreadable/unscrubbable zip is deleted and flagged; it never aborts the session.
     scrub = scrub_trace_dir(Path(session.config.getoption("--output", "test-results/playwright")))
     _SCRUB_FAILURES[:] = scrub.failures
-    if scrub.failures and session.exitstatus == pytest.ExitCode.OK:
+    if (scrub.failures or _INTEGRITY) and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED  # evidence is incomplete: never exit 0
     # Allure stores the raw exception message (not the masked report), so scrub its files too.
-    if alluredir := session.config.getoption("allure_report_dir", None):
+    if alluredir:
         scrub_text_files(Path(alluredir))
     rows = []
     for item in getattr(session, "items", []):

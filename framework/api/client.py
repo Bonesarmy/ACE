@@ -7,6 +7,19 @@ from typing import Any
 from playwright.sync_api import APIRequestContext, APIResponse
 
 from framework.api.models import Item, TokenResponse
+from framework.utils.redact import register_secret
+
+
+def _register_issued_token(resp: APIResponse) -> None:
+    """Every token the API issues is a runtime secret: masked in reports, Allure and traces (T-009)."""
+    if not resp.ok:
+        return
+    try:
+        body = resp.json()
+    except ValueError:  # not JSON: nothing issued
+        return
+    if isinstance(body, dict) and isinstance(body.get("token"), str):
+        register_secret(body["token"])
 
 
 class ItemsApi:
@@ -14,7 +27,9 @@ class ItemsApi:
         self.request = request
 
     def token(self, username: str, password: str) -> APIResponse:
-        return self.request.post("/api/auth/token", data={"username": username, "password": password})
+        resp = self.request.post("/api/auth/token", data={"username": username, "password": password})
+        _register_issued_token(resp)
+        return resp
 
     def login(self, username: str, password: str) -> str:
         resp = self.token(username, password)

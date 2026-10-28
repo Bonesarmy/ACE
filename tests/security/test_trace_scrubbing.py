@@ -541,3 +541,153 @@ def test_unsafe_password_on_real_target_stops_session(inner_project: Path, passw
     results = inner_project / "test-results/results.json"
     assert json.loads(results.read_text())["meta"]["exitstatus"] == 4
     assert _gate(results).returncode == 3
+
+
+# --- T-009 round 3: secrets streamed per report; lost worker hand-over; tokens from the API client ---------
+
+STREAM_TESTS = """
+    import os
+    from pathlib import Path
+
+    import pytest
+
+
+    def _keep(name, value):
+        Path("handoff").mkdir(exist_ok=True)
+        Path(f"handoff/{name}.txt").write_text(value)  # outside every report path
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_a_echo_fixture_token(user_token):
+        _keep("fixture-token", user_token)
+        assert user_token == "never issued", f"token was {user_token}"
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_b_echo_direct_token(items_api, settings):
+        token = items_api.token(settings.standard_user, settings.standard_password).json()["token"]
+        _keep("direct-token", token)
+        assert token == "never issued", f"direct token was {token}"
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_c_echo_login_token(items_api, settings):
+        token = items_api.login(settings.admin_user, settings.admin_password)
+        _keep("login-token", token)
+        assert token == "never issued", f"login token was {token}"
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_d_crash_mid_test(items_api, settings):
+        if os.environ.get("INNER_MODE") == "crash-mid-test":
+            _keep("in-flight-token", items_api.login(settings.standard_user, settings.standard_password))
+            os._exit(1)  # the worker dies inside this test: no report, no final hand-over
+
+
+    @pytest.mark.req("REQ-NFR-SEC-05")
+    def test_e_last():
+        assert Path("handoff").is_dir()  # the echo tests ran first (same worker, file order)
+"""
+# Inner conftest additions; they trigger the lost hand-over deterministically (no signals, no timing).
+STREAM_CONFTEST = """
+import os
+
+import pytest
+
+MODE = os.environ.get("INNER_MODE", "")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionfinish(session):
+    if MODE == "crash-after-tests" and os.environ.get("PYTEST_XDIST_WORKER") == "gw0":
+        os._exit(1)  # all tests finished; gw0 dies before its final workeroutput hand-over (xdist may replace it)
+
+
+def pytest_runtest_logstart(nodeid, location):
+    if MODE == "interrupt-controller" and not os.environ.get("PYTEST_XDIST_WORKER") and nodeid.endswith("test_e_last"):
+        raise KeyboardInterrupt  # what the controller sees on Ctrl-C / CI cancel while test_e_last runs
+"""
+INTEGRITY = "EVIDENCE-INTEGRITY::"
+
+
+def _stream_run(project: Path, mode: str, *extra: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+    _write_tests(project, STREAM_TESTS)
+    (project / "conftest.py").write_text(INNER_CONFTEST + STREAM_CONFTEST)
+    reports = ["-ra", "--junitxml", "out/junit.xml", "--html", "out/report.html", "--self-contained-html"]
+    run = _pytest(project, "-n", "1", *reports, "--alluredir", "out/allure", "--tracing", "on", *extra, INNER_MODE=mode)
+    values = {p.stem: p.read_text() for p in (project / "handoff").glob("*.txt")}
+    return run, values
+
+
+def _assert_no_value_anywhere(project: Path, run: subprocess.CompletedProcess[str], values: dict[str, str]) -> None:
+    assert {"fixture-token", "direct-token", "login-token"} <= set(values)
+    for name in sorted(values, key=lambda n: n != "fixture-token"):  # the fixture token (streamed) first
+        value = values[name]
+        assert len(value) >= 16, name
+        assert _leaks(project, value) == [], name  # every file, trace zip entries decompressed
+        assert value not in run.stdout + run.stderr, name
+    for report in ("out/junit.xml", "out/report.html", "test-results/results.json"):
+        assert "_t009_runtime_secrets" not in (project / report).read_text()  # the stream attribute never leaks
+
+
+def _integrity_records(project: Path) -> list[str]:
+    tests = json.loads((project / "test-results/results.json").read_text())["tests"]
+    return sorted(t["test"] for t in tests if t["test"].startswith(INTEGRITY) and t["outcome"] == "incomplete")
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_worker_secrets_streamed_when_final_handover_is_lost(inner_project: Path) -> None:
+    """The worker dies after all tests, before workeroutput: the per-report stream alone must mask Allure."""
+    run, values = _stream_run(inner_project, "crash-after-tests")
+    assert run.returncode != 0, run.stdout
+    _assert_no_value_anywhere(inner_project, run, values)
+    allure_text = "".join(p.read_text() for p in (inner_project / "out/allure").glob("*-result.json"))
+    assert "token was [REDACTED]" in allure_text  # scrubbed with streamed values, not removed
+    assert _integrity_records(inner_project) == [f"{INTEGRITY}worker-handover-missing::gw0"]
+    assert _gate(inner_project / "test-results/results.json").returncode == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_worker_crash_mid_test_removes_allure_results(inner_project: Path) -> None:
+    """A token obtained by the test that was running when its worker died can be unknown: Allure is removed."""
+    run, values = _stream_run(inner_project, "crash-mid-test")
+    assert "in-flight-token" in values
+    assert run.returncode != 0, run.stdout
+    _assert_no_value_anywhere(inner_project, run, values)
+    assert [p for p in (inner_project / "out/allure").rglob("*") if p.is_file()] == []
+    records = _integrity_records(inner_project)
+    assert f"{INTEGRITY}worker-handover-missing::gw0" in records
+    assert f"{INTEGRITY}allure-results-removed::out/allure" in records
+    assert _gate(inner_project / "test-results/results.json").returncode == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_interrupted_controller_leaves_no_runtime_secret(inner_project: Path) -> None:
+    """KeyboardInterrupt in the controller (Ctrl-C, CI cancel): workers never hand over; nothing may leak."""
+    run, values = _stream_run(inner_project, "interrupt-controller")
+    assert run.returncode == 2, run.stdout + run.stderr
+    _assert_no_value_anywhere(inner_project, run, values)
+    records = _integrity_records(inner_project)
+    assert f"{INTEGRITY}worker-handover-missing::gw0" in records
+    assert json.loads((inner_project / "test-results/results.json").read_text())["meta"]["exitstatus"] == 2
+    assert _gate(inner_project / "test-results/results.json").returncode == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_api_client_tokens_masked_in_reports(inner_project: Path, workers: str) -> None:
+    """N2: tokens from ItemsApi.token()/login() (not only the fixtures) are runtime secrets, serial and xdist."""
+    _write_tests(inner_project, STREAM_TESTS)
+    reports = ["-ra", "--junitxml", "out/junit.xml", "--html", "out/report.html", "--self-contained-html"]
+    run = _pytest(inner_project, "-n", workers, "-k", "direct or login", *reports, "--alluredir", "out/allure")
+    assert run.returncode == 1, run.stdout + run.stderr
+    values = {p.stem: p.read_text() for p in (inner_project / "handoff").glob("*.txt")}
+    assert set(values) == {"direct-token", "login-token"}
+    for name, value in values.items():
+        assert _leaks(inner_project, value) == [], name
+        assert value not in run.stdout + run.stderr, name
+    assert "direct token was [REDACTED]" in (inner_project / "out/junit.xml").read_text()
