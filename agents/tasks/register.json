@@ -478,7 +478,7 @@
         "make quality passes; chromium suite passes except disclosed environment-specific visual baseline failures (labelled DEMO); a CI chromium run is required before release"
       ],
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         "framework/fixtures/core.py",
         "framework/utils/redact.py",
@@ -492,6 +492,7 @@
         "docs/defect-register.md"
       ],
       "handoffs": [
+        "agents/handoffs/T-008-qa-architect.json",
         "agents/handoffs/T-008-qa-architect.json",
         "agents/handoffs/T-008-qa-architect.json"
       ],
@@ -537,6 +538,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Rework 7b4a9c7 verified (B1, B2, B3, N1 fixed; 36 new/changed tests pass). Three narrow items before approval: (1) Traceability: register the original finding 4 (directory locks not detected, fixed in b4feb67) as DEF-011 in docs/defect-register.md, re-mark test_lock_overlaps with defect('DEF-011') and remove the unregistered placeholder 'T-008-F4'. (2) Real-target safety (AC3): test_real_trace_scrubbed_of_browser_form_encoded_password submits wrong passwords for standard_user to base_url and could lock a real account - skip unless settings.use_demo_app, and close the context in try/finally (or a fixture). (3) Accuracy: README line 53 and the handoff claim that masking covers all captured output; skip/xfail reasons are not masked and very short/common passwords over-mask - state these limits (fixes deferred to T-009). Resubmit with a handoff that has an updated test_cases list, the DEF-011 row, and a test run of tests/regression/test_framework_guards.py + tests/security/test_security.py under -n 4; leave test-results/results.json as a full chromium run."
+        },
+        {
+          "at": "2026-10-28T09:18:01+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-008-qa-architect.json"
         }
       ]
     },

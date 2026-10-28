@@ -51,6 +51,9 @@ Chromium, Firefox and WebKit, locally and in CI. Mobile coverage is emulation on
 - Allure: raw results in `test-results/allure-results`; HTML at `reports/allure/index.html` via `make allure` / `make allure-run` (needs Java + Allure CLI: `make allure-install`). Generated locally; the tree is gitignored and regenerable.
 - Evidence on failure: screenshot, Playwright trace, console errors, environment info, secrets redacted.
 - Configured secrets (`STANDARD_PASSWORD`, `ADMIN_PASSWORD`) are masked as `[REDACTED]`. This covers failure text and captured output in the terminal, JUnit, HTML and Allure, and the non-image entries of Playwright traces. Masking matches the raw, JSON-escaped and URL-encoded forms, including the browser's form encoding (`*` literal, `~` → `%7E`, space → `+`).
+  Known limits (fixes deferred to T-009):
+  - Skip and xfail reasons are not masked.
+  - Masking is plain substring replacement. A very short or common configured password (e.g. `a`, `true`, `id`) is over-masked: unrelated text is replaced too, which can corrupt Allure result JSON and Playwright trace JSON.
 - `test-results/results.json` (read by the gate) belongs to the run that wrote it. Every run except `--collect-only` deletes the previous file at start. `--setup-only` and `--setup-plan` write nothing. A test is recorded `passed` only after a passed call phase; otherwise it is `incomplete`. `meta.exitstatus` holds pytest's exit code.
 
 ## CI/CD (`.github/workflows/`)

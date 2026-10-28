@@ -186,11 +186,10 @@ def test_real_target_without_credentials_stops_session(tmp_path: Path, missing: 
     _assert_insufficient(project / "test-results/results.json")
 
 
-# --- AC4: directory-aware file locks ---------------------------------------------------------------
-# Traces to T-008 review finding 4 (provisional ID, pending Test Lead decision; no requirement covers locks).
+# --- AC4 / DEF-011: directory-aware file locks ----------------------------------------------------
 
 
-@pytest.mark.defect("T-008-F4")
+@pytest.mark.defect("DEF-011")
 @pytest.mark.parametrize(
     ("a", "b", "expected"),
     [

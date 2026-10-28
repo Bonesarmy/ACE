@@ -165,6 +165,7 @@ def test_redact_masks_browser_form_encoded_password(
 def test_real_trace_scrubbed_of_browser_form_encoded_password(
     browser: Browser,
     base_url: str,
+    settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     password: str,
@@ -172,16 +173,20 @@ def test_real_trace_scrubbed_of_browser_form_encoded_password(
     other_forms: list[str],
 ) -> None:
     """A real chromium trace of a login with the password; no form of it may survive scrubbing."""
+    if not settings.use_demo_app:
+        pytest.skip("submits wrong passwords for standard_user; demo app only (could lock out a real account)")
     monkeypatch.setenv("STANDARD_PASSWORD", password)
-    context = browser.new_context(base_url=base_url)
-    context.tracing.start(screenshots=True, snapshots=True)
-    login = LoginPage(context.new_page())
-    login.open()
-    login.login("standard_user", password)  # rejected by the demo app; the form post is still traced
-    expect(login.alert).to_have_text("Invalid username or password.")
     trace = tmp_path / "trace.zip"
-    context.tracing.stop(path=trace)
-    context.close()
+    context = browser.new_context(base_url=base_url)
+    try:
+        context.tracing.start(screenshots=True, snapshots=True)
+        login = LoginPage(context.new_page())
+        login.open()
+        login.login("standard_user", password)  # rejected by the demo app; the form post is still traced
+        expect(login.alert).to_have_text("Invalid username or password.")
+        context.tracing.stop(path=trace)
+    finally:
+        context.close()
 
     def text_entries() -> bytes:
         with zipfile.ZipFile(trace) as z:

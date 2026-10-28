@@ -2,8 +2,9 @@
   "task_id": "T-008",
   "agent": "qa-architect",
   "inputs_and_dependencies": [
-    "T-008 rework brief from test-lead (2026-10-28T05:27:10Z history note + revised acceptance criteria in agents/tasks/register.json)",
-    "Baseline for before/after: commit 103a3f1 (HEAD 97a5f0e adds only register edits)"
+    "T-008 round 3 brief from test-lead (history entry 2026-10-28T09:15:20Z in agents/tasks/register.json)",
+    "Round-2 rework committed as 7b4a9c7; HEAD a1a2898 (register changes only)",
+    "Baseline for round-2 before/after: commit 103a3f1"
   ],
   "files_changed": [
     "framework/config/settings.py",
@@ -20,47 +21,44 @@
     "tests/security/test_security.py::test_settings_repr_hides_configured_passwords (DEF-008)",
     "tests/regression/test_framework_guards.py::test_failure_reports_do_not_contain_configured_password (DEF-008)",
     "tests/security/test_security.py::test_redact_masks_browser_form_encoded_password[2 params] (DEF-009)",
-    "tests/security/test_security.py::test_real_trace_scrubbed_of_browser_form_encoded_password[chromium, 2 params] (DEF-009, real chromium trace)",
+    "tests/security/test_security.py::test_real_trace_scrubbed_of_browser_form_encoded_password[chromium, 2 params] (DEF-009; real chromium trace; round 3: skips unless settings.use_demo_app, context closed in try/finally)",
     "tests/regression/test_framework_guards.py::test_zero_selected_replaces_stale_results (DEF-010)",
     "tests/regression/test_framework_guards.py::test_run_without_test_bodies_leaves_no_results[--setup-plan, --setup-only] (DEF-010)",
     "tests/regression/test_framework_guards.py::test_interrupted_run_is_not_counted_as_passed (DEF-010)",
     "tests/regression/test_framework_guards.py::test_gate_rejects_interrupted_errored_or_misused_runs[2,3,4] (DEF-010)",
     "tests/regression/test_framework_guards.py::test_gate_rejects_tests_without_a_call_phase (DEF-010)",
-    "tests/regression/test_framework_guards.py::test_real_target_without_credentials_stops_session[unset, empty] (N1)",
-    "tests/security/test_security.py::test_real_target_without_credentials_fails_fast[unset, empty] (extended)",
-    "tests/regression/test_framework_guards.py::test_lock_overlaps[9 params] (AC4; provisional trace ID, see risks)"
+    "tests/regression/test_framework_guards.py::test_real_target_without_credentials_stops_session[unset, empty] (N1, REQ-NFR-SEC-05/RSK-11)",
+    "tests/security/test_security.py::test_real_target_without_credentials_fails_fast[unset, empty] (REQ-NFR-SEC-05/RSK-11)",
+    "tests/regression/test_framework_guards.py::test_lock_overlaps[9 params] (DEF-011, AC4)"
   ],
   "requirement_ids": [
     "REQ-NFR-SEC-05"
   ],
   "execution_evidence": [
-    "make quality: exit 0 - ruff 'All checks passed!', 93 files formatted, mypy 'Success: no issues found in 63 source files', review_tests '0 finding(s)', validate 'register valid (10 tasks)'",
-    "Before/after: the 36 tests in tests/regression/test_framework_guards.py + tests/security/test_security.py were run with the 103a3f1 code (git archive export in scratchpad, current test files copied in): 15 failed, 21 passed. Failing: test_run_without_test_bodies_leaves_no_results[--setup-plan,--setup-only], test_interrupted_run_is_not_counted_as_passed, test_gate_rejects_interrupted_errored_or_misused_runs[2,3,4], test_gate_rejects_tests_without_a_call_phase, test_failure_reports_do_not_contain_configured_password, test_real_target_without_credentials_stops_session[unset,empty], test_real_trace_scrubbed_of_browser_form_encoded_password[x2] (leak: browser form only), test_settings_repr_hides_configured_passwords, test_redact_masks_browser_form_encoded_password[x2]. Passing on 103a3f1 (already-correct behaviour): test_zero_selected_replaces_stale_results, 9x test_lock_overlaps, 2x test_real_target_without_credentials_fails_fast, 9 pre-existing security tests. With the fix: 36 passed, 0 failed.",
-    "DEMO local chromium full suite (`pytest --browser chromium -n 4 -p no:cacheprovider` with pytest.ini addopts), test-results/results.json (not committed): collected 125, executed 125, passed 123, failed 2, skipped 0, exitstatus 1. Failures: tests/visual/test_visual.py::test_page_matches_baseline[chromium-/] (diff 0.4503%) and tests/visual/test_visual.py::test_page_matches_baseline[chromium-/login] (diff 0.2504%). Cause: environment difference (sandbox Chromium build chromium-1248 from a local browsers path, plus sandbox fonts) against CI-captured baselines; baselines NOT updated. Gate on this file: NOT READY (exit 1), listing only those 2 failures. A CI chromium run is required before release.",
-    "Reproduced: `pytest --setup-plan tests/smoke` -> pytest exit 0, results.json not written (stale file removed) -> quality_gate.py 'INSUFFICIENT EVIDENCE: no execution records found', exit 3. Before the fix (103a3f1): 3 tests recorded 'passed', gate READY WITH RISKS, exit 0.",
-    "Reproduced: `pytest -k zz_matches_nothing_zz` -> pytest exit 5, results.json meta exitstatus 5 with 0 tests -> gate INSUFFICIENT EVIDENCE ('only 0 tests executed (< 1)'), exit 3.",
-    "Reproduced: real SIGINT (`timeout -s INT 6 pytest tests/ui`) -> results.json meta exitstatus 2, 9 passed + 1 incomplete (tests/ui/test_auth.py::test_standard_user_forbidden_from_admin[chromium], interrupted mid-call) -> gate INSUFFICIENT EVIDENCE ('pytest run ended with exit status 2 (interrupted)'), exit 3. Before the fix (103a3f1, same command): exitstatus 2, all 4 recorded tests 'passed', gate READY WITH RISKS, exit 0.",
-    "N1: `BASE_URL=https://target.invalid` with all 4 credential vars unset, `pytest --browser chromium` (scratch copy of the working tree) -> pytest exit 4, output 'ERROR: BASE_URL is set but credentials are missing: STANDARD_USER, STANDARD_PASSWORD, ADMIN_USER, ADMIN_PASSWORD', 0 tests collected/run, results.json meta exitstatus 4 -> gate INSUFFICIENT EVIDENCE ('exit status 4 (usage error)'), exit 3. The same with -n 2: exit 4, same message and verdict.",
-    "B1: STANDARD_PASSWORD=B1probe-<uuid4 hex>, temporary failing test in the scratchpad (never in the repo) that receives `settings`, prints the password and asserts on it, run with tests/smoke and the normal report flags -> 2 failed, 2 passed; occurrences of the value: test-results/junit.xml 0, reports/report.html 0, test-results/allure-results 0, test-results/ (recursive) 0, non-image trace entries 0 (1 trace), terminal output 0. Control on 103a3f1 with the same probe: junit.xml 4, report.html 4, allure-results 5, terminal 4.",
-    "B2: `pytest tests/smoke tests/ui tests/security --browser chromium --tracing on -n 4` with STANDARD_PASSWORD='Zq9*st ar~/x(1)!' and ADMIN_PASSWORD='Ad m*n~/Q' (character classes: letters, digits, '*', space, '~', '/', '(', ')', '!') -> 32 traces; 0 occurrences in non-image trace entries of each of the 10 forms (raw, JSON-escaped, quote(safe=''), quote_plus, browser form e.g. 'Zq9*st+ar%7E%2Fx%281%29%21', encodeURIComponent); 0 in junit.xml, report.html, allure-results and terminal. (7 failed + 1 error are expected: the demo app rejects these passwords.) Control on 103a3f1, same run: 32 traces, browser form leaked 6 times ('Zq9*st+ar%7E%2Fx%281%29%21' x5, 'Ad+m*n%7E%2FQ' x1). In-suite real chromium trace test also covers 'Zq9*star(x)' and 'Zq9 a/b~c!'.",
-    "scripts/tasks.py validate: 'register valid (10 tasks)'",
-    "test-results/results.json was left as the full chromium run above (125 executed), not a probe run",
+    "Round 3 - make quality: exit 0. ruff 'All checks passed!', '93 files already formatted'; mypy 'Success: no issues found in 63 source files'; review_tests '0 finding(s)'; validate 'register valid (10 tasks)'.",
+    "Round 3 - `pytest tests/regression/test_framework_guards.py tests/security/test_security.py --browser chromium -n 4 -p no:cacheprovider` (pytest.ini addopts kept): exit 0, '36 passed in 5.74s'. results.json meta: collected 36, exitstatus 0, workers 4. The 9 test_lock_overlaps entries carry trace 'DEF-011'.",
+    "Round 3 - demo-only guard: `BASE_URL=http://127.0.0.1:9` with dummy credentials, `pytest tests/security/test_security.py::test_real_trace_scrubbed_of_browser_form_encoded_password --browser chromium -rs`: exit 0, 'SKIPPED [2] tests/security/test_security.py:177: submits wrong passwords for standard_user; demo app only (could lock out a real account)'.",
+    "Round 3 - placeholder removal: `grep -rn <round-2 provisional overlaps ID> --exclude-dir=.venv --exclude-dir=.git --exclude-dir=__pycache__ .` after the collect-only refresh and the full run returns 0 hits in code, tests, docs, README, test-results/ and this handoff. The only remaining hit is the test-lead's history note at agents/tasks/register.json:540, which quotes the ID in order to request its removal; it is audit history, not in the T-008 lock, and was left unchanged.",
+    "Round 3 - DEMO local chromium full suite (`pytest --browser chromium -n 4 -p no:cacheprovider`, preceded by `pytest --collect-only -q` to refresh test-results/traceability.json), test-results/results.json (not committed): collected 125, executed 125, passed 123, failed 2, skipped 0, exitstatus 1. Failures: tests/visual/test_visual.py::test_page_matches_baseline[chromium-/] (diff 0.4503%) and tests/visual/test_visual.py::test_page_matches_baseline[chromium-/login] (diff 0.2504%). Cause: environment difference (sandbox Chromium build chromium-1248 and fonts) against CI baselines; baselines NOT updated. Gate: NOT READY, listing only those 2 failures. test-results/results.json was left as this run. A CI chromium run is required before release.",
+    "Round 2 (unchanged, commit 7b4a9c7) - before/after: on the 103a3f1 code, 15 of the 36 new/changed tests failed and 21 passed; with the fix all 36 passed.",
+    "Round 2 - `pytest --setup-plan tests/smoke` then gate: no results.json; 'INSUFFICIENT EVIDENCE: no execution records found', exit 3 (103a3f1: 3 recorded 'passed', READY WITH RISKS, exit 0). `-k` matching nothing: exitstatus 5, 0 tests, INSUFFICIENT EVIDENCE, exit 3. Real SIGINT on tests/ui: exitstatus 2, 9 passed + 1 incomplete, INSUFFICIENT EVIDENCE ('exit status 2 (interrupted)'), exit 3 (103a3f1: READY WITH RISKS, exit 0).",
+    "Round 2 - N1: BASE_URL set and all 4 credential vars unset: pytest exit 4, 'ERROR: BASE_URL is set but credentials are missing: STANDARD_USER, STANDARD_PASSWORD, ADMIN_USER, ADMIN_PASSWORD', 0 tests, meta exitstatus 4, gate INSUFFICIENT EVIDENCE exit 3 (also with -n 2).",
+    "Round 2 - B1: unique STANDARD_PASSWORD plus a scratchpad-only failing test: 0 occurrences in junit.xml, report.html, allure-results, test-results/, the trace and the terminal (103a3f1: junit 4, html 4, allure 5, terminal 4).",
+    "Round 2 - B2: --tracing on chromium -n 4 with STANDARD_PASSWORD='Zq9*st ar~/x(1)!' and ADMIN_PASSWORD='Ad m*n~/Q' (letters, digits, '*', space, '~', '/', '(', ')', '!'): 32 traces, 0 occurrences of all 10 encoded forms in non-image entries (103a3f1: the browser's encoded form leaked 6 times).",
     "Firefox/WebKit: not executed (browser download blocked in this sandbox)"
   ],
   "risks_and_issues": [
-    "Disclosed B1/DEF-008, found in the T-008 review: the Settings repr leaked both passwords into junit/html/allure on failure. Fixed with field(repr=False). As an extra, configured secrets are now masked in failure longrepr and sections (trylast makereport wrapper, so terminal/junit/html/allure read the masked report), and allure-results files are scrubbed at sessionfinish.",
-    "Disclosed B3/DEF-010, found in the T-008 review. The b4feb67 claim 'a run that executes nothing gates as INSUFFICIENT EVIDENCE' was only true for 0 selected tests: --setup-plan and interrupted runs were recorded as passed. Now all of these hold, with the evidence above: 0 selected, --setup-plan, --setup-only, exitstatus 2/3/4, any incomplete test, a stale prior file.",
-    "Correction to the previous handoff: '--tracing on ... 14 traces, 0 contain the password' was only true for a letters/digits/hyphen password. That claim is withdrawn and replaced by the B2 measurement above.",
-    "Correction to the previous handoff: 'ConfigError at session start' was inaccurate (the failure was per test). It is now true via pytest.UsageError in pytest_sessionstart, with exit 4 observed.",
-    "Design choice for --setup-only/--setup-plan: the previous results.json is deleted and no new one is written, so the gate reports 'no execution records' (exit 3). Leaving the stale file, as collect-only does, would have kept READY WITH RISKS. collect-only still keeps the previous results because coverage_report.py reads them.",
+    "B1/DEF-008 (Settings repr leaked passwords into reports) and B3/DEF-010 (runs with no test bodies, or interrupted runs, recorded as passed) were found in the T-008 review and fixed in 7b4a9c7. The b4feb67 claim held only for 0 selected tests; 0 selected, --setup-plan, --setup-only, exitstatus 2/3/4, incomplete tests and a stale prior file now all gate as INSUFFICIENT EVIDENCE.",
+    "Withdrawn earlier claims: '14 traces, 0 contain the password' (true only for letters/digits/hyphens; replaced by the B2 measurement) and 'ConfigError at session start' (was per test; now true via pytest.UsageError, exit 4).",
+    "Masking limits (fixes deferred to T-009): (a) skip and xfail reasons are not masked - only failure longrepr, captured-output sections, allure-results files and non-image trace entries are; (b) masking is plain substring replacement, so a very short or common configured password is over-masked, which replaces unrelated text and can corrupt Allure result JSON and Playwright trace JSON.",
     "Masked failure text is stored as a plain string, so in the -ra short summary a failure containing a secret shows its first traceback line instead of the crash message (cosmetic).",
-    "OPEN QUESTION for test-lead: the overlaps tests (AC4) need a trace marker to be collected, and no requirement covers lock integrity. I have not invented a requirement. They carry the provisional marker defect('T-008-F4'), meaning T-008 review finding 4. Proposed answer: log finding 4 as DEF-011 (framework, found in T-008 review) and re-mark the tests, or name the ID you prefer.",
-    "Also to note: an inner subprocess pytest is used by test_framework_guards.py, adding about 10 s to the suite. Each run uses its own tmp_path and strips PYTEST_*/GATE_*/credential env vars, and it ran green under -n 4.",
-    "docs/defect-register.md already had DEF-003..007 rows under the ENV table header. DEF-008..010 follow that existing layout; the table structure was not reorganised.",
-    "Visual baselines: 2 chromium failures are environment-specific (DEMO, sandbox Chromium build/fonts); baselines not updated.",
-    "Firefox/WebKit not executed here; a CI chromium (and matrix) run is required before release.",
-    "Out of scope (T-009/T-010, untouched): corrupt trace zips, network-header tokens, path normalisation."
+    "--setup-only/--setup-plan delete the previous results.json and write nothing (gate: no execution records, exit 3). --collect-only keeps it because coverage_report.py reads it.",
+    "Traceability: the overlaps tests now trace to DEF-011 (finding 4, fixed in b4feb67). The round-2 provisional ID has been removed everywhere except the test-lead's own history note in register.json.",
+    "test_framework_guards.py runs pytest in a subprocess (own tmp_path, PYTEST_*/GATE_*/credential env stripped), adding about 10 s; green under -n 4.",
+    "docs/defect-register.md: DEF-008..011 follow the existing layout (DEF-003..007 already sat under the ENV table header); the table was not restructured.",
+    "Visual baselines: 2 chromium failures are environment-specific (DEMO); baselines not updated. Firefox/WebKit not executed here; a CI chromium (and matrix) run is required before release.",
+    "Out of scope and untouched: T-009 (corrupt trace zips, header tokens, masking limits above) and T-010 (path normalisation in overlaps())."
   ],
   "completion_status": "REVIEW",
-  "next_action": "Test Lead: review T-008, decide the trace ID for the overlaps tests (proposal: DEF-011), and trigger a CI chromium run before release. Not committed."
+  "next_action": "Test Lead: verify the 4 round-3 items (DEF-011 row and marker, demo-only trace test with try/finally, masking limits stated, updated handoff) and approve; trigger a CI chromium run before release. Not committed."
 }
