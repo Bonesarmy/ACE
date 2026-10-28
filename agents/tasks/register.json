@@ -478,7 +478,7 @@
         "make quality passes; chromium suite passes except disclosed environment-specific visual baseline failures (labelled DEMO); a CI chromium run is required before release"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "files_locked": [
         "framework/fixtures/core.py",
         "framework/utils/redact.py",
@@ -531,12 +531,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-008-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T09:15:20+00:00",
+          "status": "IN_PROGRESS",
+          "by": "test-lead",
+          "note": "Rework 7b4a9c7 verified (B1, B2, B3, N1 fixed; 36 new/changed tests pass). Three narrow items before approval: (1) Traceability: register the original finding 4 (directory locks not detected, fixed in b4feb67) as DEF-011 in docs/defect-register.md, re-mark test_lock_overlaps with defect('DEF-011') and remove the unregistered placeholder 'T-008-F4'. (2) Real-target safety (AC3): test_real_trace_scrubbed_of_browser_form_encoded_password submits wrong passwords for standard_user to base_url and could lock a real account - skip unless settings.use_demo_app, and close the context in try/finally (or a fixture). (3) Accuracy: README line 53 and the handoff claim that masking covers all captured output; skip/xfail reasons are not masked and very short/common passwords over-mask - state these limits (fixes deferred to T-009). Resubmit with a handoff that has an updated test_cases list, the DEF-011 row, and a test run of tests/regression/test_framework_guards.py + tests/security/test_security.py under -n 4; leave test-results/results.json as a full chromium run."
         }
       ]
     },
     {
       "id": "T-009",
-      "objective": "Harden Playwright trace scrubbing: a corrupt/unreadable trace zip must not abort session-end processing, and bearer/session tokens in trace network headers and cookies must be masked (review findings N3, N4 from T-008)",
+      "objective": "Harden secret masking: a corrupt/unreadable trace zip must not abort session-end processing; bearer/session tokens in trace network headers and cookies must be masked; short/common configured passwords must not over-mask and corrupt evidence; skip/xfail reasons must be masked (review findings N3, N4 from T-008; re-review findings (a), (b) on 7b4a9c7)",
       "requirements": [
         "REQ-NFR-SEC-05"
       ],
@@ -554,12 +560,16 @@
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
         "tests/security/test_trace_scrubbing.py",
+        "README.md",
         "agents/handoffs/T-009-security-engineer.json"
       ],
       "acceptance_criteria": [
         "a corrupt or non-zip *.zip under --output is reported (warning naming the file) and skipped; traceability.json and results.json are still written and pytest does not raise INTERNALERROR",
         "a trace whose scrubbing failed is not left as an unscrubbed artifact: it is removed or quarantined, and the run is flagged so the gate cannot treat it as clean evidence",
         "Authorization: Bearer values, session cookie values (Cookie/Set-Cookie) and API tokens obtained during the run are masked in trace.network and resource entries of a real Playwright trace",
+        "a configured password shorter than a documented minimum length (or a common word) is not blindly substring-masked: the run warns visibly that it cannot be masked safely, and allure-results and trace JSON stay valid (parseable) after scrubbing",
+        "configured secrets in pytest.skip/xfail reasons are masked in the -ra summary, junit.xml, report.html, allure-results and results.json",
+        "README masking statement lists exactly what is and is not masked after this change",
         "tests carry req/risk markers, follow CLAUDE.md rules, and fail against the T-008 code",
         "make quality passes; chromium tests/security passes; evidence cites real files or states not executed"
       ],
@@ -568,7 +578,8 @@
       "files_locked": [
         "framework/utils/redact.py",
         "framework/fixtures/core.py",
-        "tests/security/test_trace_scrubbing.py"
+        "tests/security/test_trace_scrubbing.py",
+        "README.md"
       ],
       "handoffs": [],
       "history": [
@@ -601,7 +612,7 @@
       "acceptance_criteria": [
         "overlaps() normalises '..', './', repeated and trailing slashes, and absolute paths inside the repo before comparing",
         "locked paths that escape the repo or contain glob characters are rejected by new/validate with a clear error rather than silently compared",
-        "regression tests cover each normalisation case and the existing directory/file and tests/ui vs tests/uix cases; they are traced via a defect ID registered in docs/defect-register.md",
+        "regression tests cover each normalisation case and the existing directory/file and tests/ui vs tests/uix cases; they are traced with defect('DEF-011') (registered by T-008), and the DEF-011 row in docs/defect-register.md is updated to cite them",
         "tasks.py validate still reports the current register valid with no new lock conflicts",
         "make quality passes"
       ],
