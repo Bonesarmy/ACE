@@ -478,7 +478,7 @@
         "make quality and chromium suite pass"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "files_locked": [
         "framework/fixtures/core.py",
         "framework/utils/redact.py",
@@ -515,6 +515,12 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-008-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T05:27:10+00:00",
+          "status": "IN_PROGRESS",
+          "by": "test-lead",
+          "note": "Changes required. Must-fix: (B1) Settings repr leaks STANDARD_PASSWORD/ADMIN_PASSWORD into junit/html/allure on failure - mark password fields repr=False and add a test; (B2) secret_values()/scrub_trace miss WHATWG form-urlencoding ('*' literal, '~'->%7E, space->'+' with '/'->%2F) - add that form plus a test using such a password; (B3) AC1 not met: --setup-plan run with 0 test bodies executed records 3 'passed' and gate says READY WITH RISKS - record passed only after a passed call report, exclude setuponly/setupplan, gate must treat exitstatus 2/3/4 as INSUFFICIENT EVIDENCE (needs scripts/quality_gate.py lock - request it); add regression tests for results.json lifecycle (AC1) and overlaps() (AC4). Correct handoff: '0 traces contain the password' and 'ConfigError at session start' are inaccurate (fail-fast is per test; move to pytest_configure/sessionstart UsageError or reword). AC5: 2 test_visual sandbox baseline failures accepted only if disclosed as DEMO/env-specific; CI chromium run required before release. N3-N5 deferred to new tasks."
         }
       ]
     }
