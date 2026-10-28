@@ -17,7 +17,7 @@ Note: in this build the agents' work was carried out in one session following th
 ## Framework structure
 | Path | Purpose |
 |---|---|
-| `framework/config` | settings from env (`BASE_URL`, credentials; empty values fall back to demo defaults) |
+| `framework/config` | settings from env (`BASE_URL`, credentials; demo defaults only when `BASE_URL` is empty, otherwise missing credentials fail fast) |
 | `framework/core` | starts the demo server on a random port when `BASE_URL` is unset |
 | `framework/fixtures` | browser/page/API fixtures, xdist-safe data, evidence hooks |
 | `framework/pages`, `components` | page objects (login, dashboard, contact, catalogue) and nav component |

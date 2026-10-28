@@ -16,7 +16,7 @@ import argparse
 import json
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -45,14 +45,20 @@ def find(reg: Register, tid: str) -> Task:
     raise SystemExit(f"no such task {tid}")
 
 
+def overlaps(a: str, b: str) -> bool:
+    """True when two locked paths are the same or one is a directory containing the other."""
+    pa, pb = PurePosixPath(a.rstrip("/")).parts, PurePosixPath(b.rstrip("/")).parts
+    n = min(len(pa), len(pb))
+    return pa[:n] == pb[:n]
+
+
 def lock_conflicts(reg: Register, task: Task) -> list[str]:
-    mine = set(task.files_locked)
     return [
         f"{f} (held by {t.id})"
         for t in reg.tasks
         if t.id != task.id and t.status in OPEN
         for f in t.files_locked
-        if f in mine
+        if any(overlaps(f, mine) for mine in task.files_locked)
     ]
 
 

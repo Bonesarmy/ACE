@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
+from framework.config.settings import Settings
+
 pytestmark = [pytest.mark.performance, pytest.mark.regression, pytest.mark.ui]
 BUDGET_MS = 2000  # provisional - no real NFR supplied (assumption A-04)
 
@@ -29,8 +31,10 @@ def test_page_load_within_budget(page: Page, browser_name: str, path: str) -> No
 
 @pytest.mark.performance
 @pytest.mark.risk("RSK-14")
-def test_concurrent_api_demo_smoke(base_url: str) -> None:
+def test_concurrent_api_demo_smoke(base_url: str, settings: Settings) -> None:
     """DEMO concurrency smoke: 200 GETs over 20 threads against the local demo app. NOT a load test."""
+    if not settings.use_demo_app:
+        pytest.skip("concurrency smoke only runs against the local demo app, never a real target")
     import time
     import urllib.request
     from concurrent.futures import ThreadPoolExecutor
