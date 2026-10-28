@@ -451,6 +451,72 @@
           "note": "handoff agents/handoffs/T-007-security-engineer.json"
         }
       ]
+    },
+    {
+      "id": "T-008",
+      "objective": "Fix review findings 1-4: stale results, unredacted trace secrets, real-target safety, directory-aware file locks",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "qa-architect",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "framework/fixtures/core.py",
+        "framework/utils/redact.py",
+        "framework/config/settings.py",
+        "scripts/tasks.py"
+      ],
+      "acceptance_criteria": [
+        "a run selecting 0 tests cannot be gated on stale results",
+        "configured secrets scrubbed from traces and evidence",
+        "real target fails fast without credentials; concurrency smoke is demo-only",
+        "overlapping directory locks detected",
+        "make quality and chromium suite pass"
+      ],
+      "priority": "P1",
+      "status": "REVIEW",
+      "files_locked": [
+        "framework/fixtures/core.py",
+        "framework/utils/redact.py",
+        "framework/config/settings.py",
+        "scripts/tasks.py",
+        "tests/security/test_security.py",
+        "tests/regression/test_performance_observations.py",
+        "README.md"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-008-qa-architect.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T04:52:57+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T04:52:58+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T04:52:58+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T04:55:10+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-008-qa-architect.json"
+        }
+      ]
     }
   ]
 }

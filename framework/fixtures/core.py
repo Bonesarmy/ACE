@@ -19,6 +19,7 @@ from framework.pages.contact_page import ContactPage
 from framework.pages.dashboard_page import DashboardPage
 from framework.pages.login_page import LoginPage
 from framework.reporting.evidence import PageEvidence, environment_info, write_failure_evidence
+from framework.utils.redact import scrub_traces
 
 TRACE_MARKERS = ("req", "risk", "defect")
 
@@ -142,6 +143,18 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 _RESULTS: dict[str, dict[str, Any]] = {}
+RESULTS_PATH = Path("test-results/results.json")
+
+
+def _records_results(config: pytest.Config) -> bool:
+    """Only the controller of a real (not collect-only) run owns results.json."""
+    return not os.getenv("PYTEST_XDIST_WORKER") and not config.option.collectonly
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Drop the previous run's results so the gate can never read stale counts."""
+    if _records_results(session.config):
+        RESULTS_PATH.unlink(missing_ok=True)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
@@ -169,6 +182,8 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Write a traceability map (test -> req/risk IDs) for the coverage tooling."""
     if os.getenv("PYTEST_XDIST_WORKER"):
         return
+    # Traces record typed values (passwords) and form posts; mask them before they become artifacts.
+    scrub_traces(Path(session.config.getoption("--output", "test-results/playwright")))
     rows = []
     for item in getattr(session, "items", []):
         ids = [str(a) for m in TRACE_MARKERS for mk in item.iter_markers(m) for a in mk.args]
@@ -177,7 +192,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     if rows:  # the xdist controller has no items; keep the map from a collect-only run
         out.write_text(json.dumps(rows, indent=2))
-    if _RESULTS:
+    if _records_results(session.config):  # written even when nothing ran: 0 tests => INSUFFICIENT EVIDENCE
         browsers = sorted(
             {r["test"].rsplit("[", 1)[-1].split("-")[0].rstrip("]") for r in _RESULTS.values() if "[" in r["test"]}
         )
@@ -189,6 +204,4 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             "browsers_param": [b for b in browsers if b in ("chromium", "firefox", "webkit")],
             "workers": str(getattr(session.config.option, "numprocesses", None) or 1),
         }
-        Path("test-results/results.json").write_text(
-            json.dumps({"meta": meta, "tests": list(_RESULTS.values())}, indent=2, default=str)
-        )
+        RESULTS_PATH.write_text(json.dumps({"meta": meta, "tests": list(_RESULTS.values())}, indent=2, default=str))

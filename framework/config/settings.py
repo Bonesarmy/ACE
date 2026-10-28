@@ -21,8 +21,18 @@ class Settings:
     environment: str
 
 
+CREDENTIAL_VARS = ("STANDARD_USER", "STANDARD_PASSWORD", "ADMIN_USER", "ADMIN_PASSWORD")
+
+
+class ConfigError(RuntimeError):
+    """Raised when a real target is configured without its credentials."""
+
+
 def get_settings() -> Settings:
     base_url = os.getenv("BASE_URL") or None
+    if base_url and (missing := [v for v in CREDENTIAL_VARS if not os.getenv(v)]):
+        # Never send the demo credentials to a real target.
+        raise ConfigError(f"BASE_URL is set but credentials are missing: {', '.join(missing)}")
     return Settings(
         base_url=base_url,
         use_demo_app=base_url is None,

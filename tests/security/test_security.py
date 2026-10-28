@@ -1,14 +1,17 @@
 """Safe, non-destructive security regression checks (authorised local DEMO app only)."""
 
+import zipfile
+from pathlib import Path
+
 import pytest
 from faker import Faker
 from playwright.sync_api import APIRequestContext, BrowserContext, Page, expect
 
 from framework.api.client import ItemsApi
-from framework.config.settings import Settings
+from framework.config.settings import CREDENTIAL_VARS, ConfigError, Settings, get_settings
 from framework.pages.catalogue_page import CataloguePage
 from framework.pages.login_page import LoginPage
-from framework.utils.redact import redact
+from framework.utils.redact import redact, scrub_traces
 
 pytestmark = [pytest.mark.security, pytest.mark.regression]
 
@@ -74,3 +77,42 @@ def test_evidence_redaction_removes_secrets() -> None:
     assert "hunter2" not in out
     assert "xyz" not in out
     assert out.count("[REDACTED]") == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_configured_secret_values_redacted_in_any_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("STANDARD_PASSWORD", 'p@ss w"rd')
+    raw = 'fill("p@ss w\\"rd") body=username=u&pw=p%40ss+w%22rd plain p@ss w"rd'
+    out = redact(raw)
+    assert "p@ss" not in out
+    assert "p%40ss" not in out
+    assert out.count("[REDACTED]") == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_trace_archive_scrubbed_of_configured_secrets(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("ADMIN_PASSWORD", "S3cret-Admin!")
+    trace = tmp_path / "trace.zip"
+    with zipfile.ZipFile(trace, "w") as z:
+        z.writestr("trace.trace", '{"method":"fill","params":{"value":"S3cret-Admin!"}}\n')
+        z.writestr("resources/post.dat", "username=admin&password=S3cret-Admin%21")
+        z.writestr("resources/shot.jpeg", b"\xff\xd8S3cret-Admin!")
+    assert scrub_traces(tmp_path) == 1
+    with zipfile.ZipFile(trace) as z:
+        assert b"S3cret" not in z.read("trace.trace")
+        assert b"S3cret" not in z.read("resources/post.dat")
+        assert z.read("resources/shot.jpeg") == b"\xff\xd8S3cret-Admin!"  # images untouched
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_real_target_without_credentials_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BASE_URL", "https://target.invalid")
+    for var in CREDENTIAL_VARS:
+        monkeypatch.setenv(var, "set")
+    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    with pytest.raises(ConfigError) as err:
+        get_settings()
+    assert str(err.value).endswith("credentials are missing: ADMIN_PASSWORD")
