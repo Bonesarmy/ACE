@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import sys
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agents.contracts.models import OPEN, TRANSITIONS, Handoff, HistoryEntry, Register, Status, Task
 
 REGISTER = Path("agents/tasks/register.json")
+ROOT = Path(__file__).resolve().parents[1]  # repo root for absolute locked paths (symlinks in it resolved)
 
 
 def load() -> Register:
@@ -45,20 +47,75 @@ def find(reg: Register, tid: str) -> Task:
     raise SystemExit(f"no such task {tid}")
 
 
+GLOB_CHARS = "*?["
+
+
+class LockPathError(ValueError):
+    """A locked path that cannot be compared safely (escapes the repo, glob pattern, empty)."""
+
+
+def normalise(path: str, root: Path = ROOT) -> str:
+    """Repo-relative POSIX form of a locked path, or LockPathError.
+
+    Purely lexical: collapses '.', '..', repeated and trailing slashes, and turns absolute paths
+    inside `root` into repo-relative ones. The path itself is never resolved against the filesystem
+    (symlinks are not followed); only ROOT is resolved once, so an absolute path spelled through a
+    symlinked alias of the repo is rejected as outside the repository rather than compared.
+    The repo root itself normalises to '.', which overlaps every path.
+    """
+    if not path.strip():
+        raise LockPathError(f"invalid locked path {path!r}: empty")
+    if found := sorted({c for c in path if c in GLOB_CHARS}):
+        raise LockPathError(
+            f"invalid locked path {path!r}: glob character(s) {''.join(found)!r} not allowed; lock literal paths"
+        )
+    if path.startswith("/"):
+        norm = posixpath.normpath("/" + path.lstrip("/"))  # '//x' is the same file as '/x'
+        base = root.as_posix()
+        if norm == base:
+            return "."
+        if not norm.startswith(base.rstrip("/") + "/"):
+            raise LockPathError(f"invalid locked path {path!r}: absolute path outside the repository {base}")
+        return norm[len(base.rstrip("/")) + 1 :]
+    norm = posixpath.normpath(path)
+    if norm == ".." or norm.startswith("../"):
+        raise LockPathError(f"invalid locked path {path!r}: escapes the repository (normalises to {norm!r})")
+    return norm
+
+
+def path_errors(paths: list[str]) -> list[str]:
+    errors = []
+    for p in paths:
+        try:
+            normalise(p)
+        except LockPathError as exc:
+            errors.append(str(exc))
+    return errors
+
+
 def overlaps(a: str, b: str) -> bool:
-    """True when two locked paths are the same or one is a directory containing the other."""
-    pa, pb = PurePosixPath(a.rstrip("/")).parts, PurePosixPath(b.rstrip("/")).parts
+    """True when two locked paths are the same or one is a directory containing the other.
+
+    Both paths are normalised first; an invalid path raises LockPathError instead of being compared.
+    """
+    pa, pb = PurePosixPath(normalise(a)).parts, PurePosixPath(normalise(b)).parts
     n = min(len(pa), len(pb))
     return pa[:n] == pb[:n]
 
 
 def lock_conflicts(reg: Register, task: Task) -> list[str]:
+    """Overlaps with other open tasks. Invalid paths are skipped here; path_errors() reports them."""
+
+    def valid(paths: list[str]) -> list[str]:
+        return [p for p in paths if not path_errors([p])]
+
+    mine = valid(task.files_locked)
     return [
         f"{f} (held by {t.id})"
         for t in reg.tasks
         if t.id != task.id and t.status in OPEN
-        for f in t.files_locked
-        if any(overlaps(f, mine) for mine in task.files_locked)
+        for f in valid(t.files_locked)
+        if any(overlaps(f, m) for m in mine)
     ]
 
 
@@ -102,6 +159,7 @@ def validate(reg: Register) -> list[str]:
                 Handoff.model_validate_json(Path(hp).read_text())
             except Exception as exc:  # report every invalid handoff, do not hide it
                 errors.append(f"{t.id}: invalid handoff {hp}: {exc}")
+        errors.extend(f"{t.id}: {e}" for e in path_errors(t.files_locked))
         if t.status in OPEN and (c := lock_conflicts(reg, t)):
             errors.append(f"{t.id}: lock conflict {c}")
     return errors
@@ -138,6 +196,8 @@ def main() -> None:
     if a.cmd == "new":
         if any(t.id == a.id for t in reg.tasks):
             raise SystemExit(f"{a.id} exists")
+        if bad := path_errors(a.files):
+            raise SystemExit("rejected --files:\n" + "\n".join(bad))
         t = Task(
             id=a.id,
             objective=a.objective,
@@ -149,7 +209,7 @@ def main() -> None:
             deliverables=a.deliverable,
             acceptance_criteria=a.accept,
             priority=a.priority,
-            files_locked=a.files,
+            files_locked=[normalise(f) for f in a.files],
             history=[HistoryEntry(at=now(), status=Status.BACKLOG, by="test-lead")],
         )
         reg.tasks.append(t)
