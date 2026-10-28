@@ -776,7 +776,7 @@
         "tasks.py validate reports the live register valid; make quality passes"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_task_lock_paths.py",
@@ -809,6 +809,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-011-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T16:26:27+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 5 ACs met (merged b13cf95). Spot-checked on a register copy: ' scripts/tasks.py', 'scripts\\\\tasks.py' and a trailing tab are rejected with clear errors. Reviewer finding 1 confirmed: relative '.claude/worktrees/w1/scripts/tasks.py' was ASSIGNED while scripts/tasks.py was locked. That is outside AC2 (absolute paths) and needs a deliberately odd spelling -> follow-up T-015 with Unicode look-alikes (finding 2), REGISTER anchored to ROOT (finding 3: 'validate' from scripts/ printed 'register valid (0 tasks)', reproduced), a note on git-state dependence (finding 4) and test nits (finding 5). Handoff claim 'same answer whichever checkout' is true only when cwd is that checkout; fixed by T-015's anchoring. Replaced T-010 test accepted."
+        },
+        {
+          "at": "2026-10-28T16:26:27+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved; scripts/tasks.py, test_task_lock_paths.py, docs/defect-register.md released."
         }
       ]
     },
@@ -838,7 +850,7 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/quality_gate.py",
         "scripts/summarise_results.py",
@@ -871,6 +883,18 @@
           "status": "REVIEW",
           "by": "reporting-agent",
           "note": "handoff agents/handoffs/T-012-reporting-agent.json"
+        },
+        {
+          "at": "2026-10-28T16:26:26+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 5 ACs met (merged b13cf95). Spot-checked: on the real -n 2 SIGTERM probe results.json the gate printed '2 evidence-integrity record(s): this run is not clean evidence' and named each record with its message (exit 3). Reviewer verified byte-identical output on 8 clean fixtures and an intended-hunks-only rewrite. Non-blocking: Markdown-unsafe messages, untested branches, trivial assert, DEF-010 misattribution -> follow-up T-017; inflated Executed count logged as DEF-017 by T-016. Summary keeps exit 0 (informational; the gate is the arbiter). Note C1: the CI gate steps have no if: always(), so the gate does not run after a failed or cancelled test step; added to T-014."
+        },
+        {
+          "at": "2026-10-28T16:26:26+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved; quality_gate.py, summarise_results.py, test_gate_reporting.py released."
         }
       ]
     },
@@ -903,7 +927,7 @@
         "make quality passes; full chromium run left in test-results/results.json"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "framework/fixtures/core.py",
         "tests/security/test_signal_safety.py",
@@ -936,6 +960,18 @@
           "status": "REVIEW",
           "by": "security-engineer",
           "note": "handoff agents/handoffs/T-013-security-engineer.json"
+        },
+        {
+          "at": "2026-10-28T16:26:25+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 6 ACs met (merged b13cf95). Spot-checked on a scratch export with a probe echoing user_token, --alluredir, real SIGTERM to the controller after 12 s: -n 2 -> exit 2, 0 raw tokens in allure/junit/html, records worker-handover-missing + allure-results-removed, marker absent, gate INSUFFICIENT EVIDENCE naming the records; serial -> exit 2, 0 raw tokens, marker present (artifacts clean), gate INSUFFICIENT EVIDENCE. Same probe on b903589 leaked 4 files. F1 (second SIGINT during the interrupt phase leaks) -> follow-up T-018; with T-014 marker-gated uploads it cannot reach CI artifacts. F2 accepted with correction: the handoff's '20 failed on d3796cf' were import errors (SCRUB_MARKER_PATH missing), not behavioural failures; reviewer confirmed 20 behavioural fails with the symbol stubbed. Queued-events race fixed here -> DEF-016 via T-016."
+        },
+        {
+          "at": "2026-10-28T16:26:26+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved; core.py, test_signal_safety.py, README.md released."
         }
       ]
     },
@@ -951,7 +987,8 @@
       "agent": "cicd-engineer",
       "inputs": [
         "agents/handoffs/T-009-security-engineer.json",
-        "agents/handoffs/T-013-security-engineer.json"
+        "agents/handoffs/T-013-security-engineer.json",
+        "agents/handoffs/T-012-reporting-agent.json"
       ],
       "dependencies": [
         "T-012",
@@ -964,10 +1001,12 @@
         "agents/handoffs/T-014-cicd-engineer.json"
       ],
       "acceptance_criteria": [
-        "in main.yml, pr.yml and scheduled-regression.yml, every upload of allure-results, Playwright traces or test-results runs only when the scrub-complete marker exists; otherwise those directories are deleted before any upload and the job summary says why",
+        "in main.yml, pr.yml and scheduled-regression.yml, every upload of allure-results, Playwright traces, junit.xml, reports/ or test-results runs only when test-results/scrub-complete.json (SCRUB_MARKER_PATH in framework/fixtures/core.py) exists; otherwise those paths are deleted before any upload, only results.json (if present) may be uploaded, and the job summary says 'artifacts withheld: scrub incomplete'",
         "the Allure report step succeeds (and states 'no results') when allure-results is empty or removed, including on cancelled runs",
         "the job summary lists EVIDENCE-INTEGRITY records using the T-012 gate/summary output",
-        "a pytest step using --debug or PYTEST_DEBUG fails the job before tests run",
+        "a pytest step using --debug or PYTEST_DEBUG fails the job before tests run, and the job fails (with uploads withheld) if pytestdebug.log exists",
+        "the summary and quality-gate steps run with if: always() after the test step (so failed, cancelled and timed-out runs still get a verdict); the gate step's exit code still decides the job result; summarise_results.py stays informational (exit 0)",
+        "each pytest step has a timeout-minutes shorter than the job timeout, leaving at least 3 minutes for interrupt handling, scrubbing and the guarded upload steps",
         "workflow changes are validated (actionlint or equivalent) and exercised on a branch run or with act; evidence cites real run URLs/logs or states not executed"
       ],
       "priority": "P1",
@@ -981,6 +1020,172 @@
       "history": [
         {
           "at": "2026-10-28T14:55:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-015",
+      "objective": "Lock-path follow-up: reject any locked path under .claude/worktrees/ (relative or unmapped absolute), reject Unicode look-alikes and invisible/format characters, anchor REGISTER to the repo root, and document that absolute entries depend on live git state (T-011 review findings 1-5)",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-011-qa-architect.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md",
+        "agents/handoffs/T-015-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "a relative or absolute locked path under .claude/worktrees/ that is not mapped to a repo-relative path is rejected by new and validate with a clear error",
+        "paths containing non-ASCII characters are rejected unless they are NFC-normalised and contain no format (Cf), line/paragraph separator or C1 control characters; the rule is documented in the error and in the DEF-011 row",
+        "REGISTER is resolved relative to the repo root, so validate/new give the same result from any cwd inside the checkout and never write a stray register",
+        "_git helpers in tests clear GIT_DIR/GIT_WORK_TREE; tests carry defect('DEF-011'), fail on b13cf95 and pass after the fix; DEF-011 row updated",
+        "tasks.py validate reports the live register valid; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/tasks.py",
+        "tests/regression/test_task_lock_paths.py",
+        "docs/defect-register.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T16:26:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-016",
+      "objective": "Log pending framework defects: DEF-016 (T-009 queued-events race - interrupt while a finished test's worker events were unprocessed left raw tokens in allure-results; found and fixed in T-013) and DEF-017 (summarise_results.py counted synthetic EVIDENCE-INTEGRITY records as executed tests; found in T-009 review, fixed in T-012)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "defect-analyst",
+      "inputs": [
+        "agents/handoffs/T-013-security-engineer.json",
+        "agents/handoffs/T-012-reporting-agent.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "docs/defect-register.md",
+        "agents/handoffs/T-016-defect-analyst.json"
+      ],
+      "acceptance_criteria": [
+        "DEF-016 and DEF-017 rows added in the existing table layout with severity, found in, fix commit, regression tests (DEF-016: tests/security/test_signal_safety.py::test_interrupt_with_unprocessed_worker_events_removes_allure; DEF-017: the summary-count tests in tests/regression/test_gate_reporting.py) and evidence; every cited commit, test and file verified to exist",
+        "no other rows changed",
+        "make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "docs/defect-register.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T16:26:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-017",
+      "objective": "Reporting follow-up: make gate and summary output Markdown-safe, test the remaining synthetic-record branches, and correct the traceability of test_gate_reporting.py (T-012 review findings 1-4)",
+      "requirements": [],
+      "risks": [],
+      "agent": "reporting-agent",
+      "inputs": [
+        "agents/handoffs/T-012-reporting-agent.json"
+      ],
+      "dependencies": [
+        "T-016"
+      ],
+      "deliverables": [
+        "scripts/quality_gate.py",
+        "scripts/summarise_results.py",
+        "tests/regression/test_gate_reporting.py",
+        "agents/handoffs/T-017-reporting-agent.json"
+      ],
+      "acceptance_criteria": [
+        "record names and messages containing newlines, '|' or backticks render as one safe line in summarise_results.py Markdown output and in gate output; clean-result output stays byte-identical",
+        "separate tests cover a record with no message, synthetic:false with the EVIDENCE-INTEGRITY prefix, and exitstatus 2/3/4 combined with synthetic records; the trivially true 'chromium in stdout' assert is replaced by a meaningful one",
+        "summary-count tests are re-marked defect('DEF-017'); verdict regression tests keep DEF-010 only where they cover a DEF-010 trigger (no-body runs, exitstatus 2/3/4, incomplete tests) and are otherwise traced to DEF-017 as guards of the T-012 change",
+        "tests fail on b13cf95 where behaviour changes, use tmp_path, never touch the real test-results/; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/quality_gate.py",
+        "scripts/summarise_results.py",
+        "tests/regression/test_gate_reporting.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T16:26:47+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-018",
+      "objective": "Defer a second SIGINT during interrupt handling and session end (as a second SIGTERM already is), warn on --debug/PYTEST_DEBUG when --alluredir is set, and trace the queued-events regression test to DEF-016 (T-013 review F1 and open questions)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "security-engineer",
+      "inputs": [
+        "agents/handoffs/T-013-security-engineer.json"
+      ],
+      "dependencies": [
+        "T-016"
+      ],
+      "deliverables": [
+        "framework/fixtures/core.py",
+        "tests/security/test_signal_safety.py",
+        "README.md",
+        "agents/handoffs/T-018-security-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "a second SIGINT (or SIGTERM) received after the first interrupt is deferred until scrubbing, results.json and the marker decision are done; a third signal may abort, and README states the exact Ctrl-C semantics",
+        "scratch evidence: double SIGINT during the interrupt phase with -n 2 leaves 0 raw tokens in allure-results, junit, html and traces (b13cf95 leaks)",
+        "a visible warning is printed when --debug or PYTEST_DEBUG is active together with --alluredir",
+        "test_interrupt_with_unprocessed_worker_events_removes_allure carries defect('DEF-016'); new tests are deterministic (no sleeps, no externally timed signals), fail on b13cf95 and pass after the fix",
+        "make quality passes; full chromium run left in test-results/results.json"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "framework/fixtures/core.py",
+        "tests/security/test_signal_safety.py",
+        "README.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T16:26:48+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
