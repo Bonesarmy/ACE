@@ -478,7 +478,7 @@
         "make quality passes; chromium suite passes except disclosed environment-specific visual baseline failures (labelled DEMO); a CI chromium run is required before release"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "framework/fixtures/core.py",
         "framework/utils/redact.py",
@@ -544,6 +544,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-008-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T09:19:33+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Round 3 (4016b29) verified: DEF-011 registered and test_lock_overlaps re-marked (no T-008-F4 outside history); real-trace test skips unless use_demo_app (2 SKIPPED against BASE_URL=127.0.0.1:9) with try/finally close; README and handoff state masking limits deferred to T-009; 36 passed -n 4; make quality 0 findings. All 5 revised ACs met. AC5: 2 test_visual chromium baseline failures accepted as DEMO environment differences; CI chromium/matrix run still required before release. In-place handoff edit accepted once (wording only, schema-valid, committed in 4016b29); future handoff edits require resubmission."
+        },
+        {
+          "at": "2026-10-28T09:19:33+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved; follow-ups T-009 (masking hardening) and T-010 (lock path normalisation) now unblocked."
         }
       ]
     },
