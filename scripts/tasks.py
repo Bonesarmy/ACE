@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import posixpath
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -54,29 +55,66 @@ class LockPathError(ValueError):
     """A locked path that cannot be compared safely (escapes the repo, glob pattern, empty)."""
 
 
+def worktree_roots(root: Path = ROOT) -> list[str]:
+    """POSIX paths of every checkout of this repo (main checkout and linked worktrees), plus `root`.
+
+    Asked of git (`git worktree list --porcelain`, run in `root`), so the answer is the same from whichever
+    checkout tasks.py runs in. Raises LockPathError when git cannot answer (fail closed).
+    """
+    try:
+        out = subprocess.run(
+            ["git", "worktree", "list", "--porcelain"],
+            cwd=root, capture_output=True, text=True, timeout=30, check=True,
+        ).stdout  # fmt: skip
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise LockPathError(f"cannot list git worktrees ({type(exc).__name__}); absolute paths are rejected") from exc
+    roots = {root.as_posix()}
+    block: list[str] = []
+    for line in [*out.splitlines(), ""]:
+        if line:
+            block.append(line)
+            continue
+        if block and block[0].startswith("worktree ") and "bare" not in block:
+            roots.add(posixpath.normpath(block[0][len("worktree ") :]))
+        block = []
+    return sorted(roots)
+
+
 def normalise(path: str, root: Path = ROOT) -> str:
     """Repo-relative POSIX form of a locked path, or LockPathError.
 
-    Purely lexical: collapses '.', '..', repeated and trailing slashes, and turns absolute paths
-    inside `root` into repo-relative ones. The path itself is never resolved against the filesystem
-    (symlinks are not followed); only ROOT is resolved once, so an absolute path spelled through a
-    symlinked alias of the repo is rejected as outside the repository rather than compared.
-    The repo root itself normalises to '.', which overlaps every path.
+    Rejected: empty, leading/trailing whitespace, backslashes (never normalised to '/'), control characters
+    (U+0000-U+001F, U+007F), glob characters, and paths that escape the repository.
+    Purely lexical otherwise: collapses '.', '..', repeated and trailing slashes. An absolute path must lie
+    inside a checkout of this repo (main checkout or any git worktree, see worktree_roots()); it is mapped to
+    its path relative to the innermost such checkout, so `<worktree>/x` and `x` conflict, whichever checkout
+    runs this. If git cannot list the worktrees, absolute paths are rejected. The path itself is never
+    resolved against the filesystem (symlinks are not followed), so an absolute path spelled through a
+    symlinked alias of a checkout is rejected as outside. The repo root itself normalises to '.', which
+    overlaps every path.
     """
-    if not path.strip():
+    if not path:
         raise LockPathError(f"invalid locked path {path!r}: empty")
+    if path != path.strip():
+        raise LockPathError(f"invalid locked path {path!r}: leading or trailing whitespace not allowed")
+    if "\\" in path:
+        raise LockPathError(f"invalid locked path {path!r}: backslash not allowed; use '/' separators")
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in path):
+        raise LockPathError(f"invalid locked path {path!r}: control character not allowed")
     if found := sorted({c for c in path if c in GLOB_CHARS}):
         raise LockPathError(
             f"invalid locked path {path!r}: glob character(s) {''.join(found)!r} not allowed; lock literal paths"
         )
     if path.startswith("/"):
         norm = posixpath.normpath("/" + path.lstrip("/"))  # '//x' is the same file as '/x'
-        base = root.as_posix()
-        if norm == base:
-            return "."
-        if not norm.startswith(base.rstrip("/") + "/"):
-            raise LockPathError(f"invalid locked path {path!r}: absolute path outside the repository {base}")
-        return norm[len(base.rstrip("/")) + 1 :]
+        inside = [r for r in worktree_roots(root) if norm == r or norm.startswith(r.rstrip("/") + "/")]
+        if not inside:
+            raise LockPathError(
+                f"invalid locked path {path!r}: absolute path outside the repository {root.as_posix()}"
+                " and its worktrees"
+            )
+        base = max(inside, key=len)  # innermost checkout (worktrees may nest under the main checkout)
+        return "." if norm == base else norm[len(base.rstrip("/")) + 1 :]
     norm = posixpath.normpath(path)
     if norm == ".." or norm.startswith("../"):
         raise LockPathError(f"invalid locked path {path!r}: escapes the repository (normalises to {norm!r})")
