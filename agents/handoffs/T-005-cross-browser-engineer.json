@@ -1,0 +1,6 @@
+{"task_id":"T-005","agent":"cross-browser-engineer","inputs_and_dependencies":["T-003","ENV-001/002 resolved"],
+"files_changed":["tests/visual/baselines/webkit/*.png","tests/visual/baselines-ci/**","framework/utils/visual.py",".github/workflows/main.yml",".github/workflows/scheduled-regression.yml",".github/workflows/visual-baselines.yml"],
+"test_cases":["full suite --browser webkit"],"requirement_ids":["REQ-NFR-RESP-01","REQ-NFR-VIS-01"],
+"execution_evidence":["2026-10-28 local: playwright install-deps webkit succeeded after switching apt to http://cdn-aws.deb.debian.org (deb.debian.org returned HTTP 500)","local webkit: 76 passed, 2 skipped (no baseline) -> baselines approved; 3-browser run 168 passed, 2 skipped","GitHub Actions run 40629007883 (fb33d3c): regression webkit/chromium/firefox each 76 passed"],
+"risks_and_issues":["box apt source changed to cdn-aws mirror (host config, not repo)"],
+"completion_status":"REVIEW","next_action":"Test Lead: approve and move T-005 to COMPLETE"}

@@ -297,11 +297,13 @@
         "all three browsers executed"
       ],
       "priority": "P2",
-      "status": "BLOCKED",
+      "status": "REVIEW",
       "files_locked": [
         "tests/responsive"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-005-cross-browser-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T03:04:06+00:00",
@@ -326,6 +328,18 @@
           "status": "BLOCKED",
           "by": "test-lead",
           "note": "WebKit launch fails: host missing libs; apt mirror 500 so playwright install --with-deps cannot run. Chromium+Firefox executed."
+        },
+        {
+          "at": "2026-10-28T03:54:32+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cross-browser-engineer",
+          "note": "WebKit host deps installed via cdn-aws mirror; webkit 76 passed locally, CI webkit leg green (run 40629007883)"
+        },
+        {
+          "at": "2026-10-28T03:54:47+00:00",
+          "status": "REVIEW",
+          "by": "cross-browser-engineer",
+          "note": "handoff agents/handoffs/T-005-cross-browser-engineer.json"
         }
       ]
     },

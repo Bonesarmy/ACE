@@ -9,3 +9,8 @@
 |---|---|---|
 | ENV-001 | WebKit fails to launch: "Host system is missing dependencies" (libevent-2.1, libgstgl, libavif16, libmanette, libenchant-2 …) | Open |
 | ENV-002 | `playwright install --with-deps` / apt-get fails: package mirror HTTP 500 | Open |
+| DEF-003 | `POST /api/items` accepted `price: NaN` (201) and returned invalid JSON (`NaN`); catalogue showed `nan` | Medium | Exploratory EXP-001 | Fixed (`math.isfinite` check); regression `test_non_finite_price_rejected` | curl probe 2026-10-28 03:52 GMT |
+| DEF-004 | `price: -0.0` stored and rendered as `-0.00` | Low | EXP-001 | Fixed (normalised to 0.0); `test_negative_zero_price_normalised` | same session |
+| DEF-005 | Catalogue search box re-rendered the query lower-cased | Low | EXP-001 | Fixed (echo raw query); `test_catalogue_search_echoes_query_as_typed` | same session |
+| DEF-006 | Long unbroken item name caused horizontal scroll at 320px on `/catalogue` | Low | EXP-001 | Fixed (`td{overflow-wrap:anywhere}`); `test_long_item_name_does_not_overflow_320px` | Playwright probe, WebKit + Chromium |
+| DEF-007 | After an invalid contact submit, keyboard focus stays on `<body>` instead of the error summary/first invalid field | Medium (a11y) | EXP-001 | **Open** (needs script; CSP blocks inline JS) | Playwright probe, WebKit + Chromium |

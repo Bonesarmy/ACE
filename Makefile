@@ -3,7 +3,7 @@ PY ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 BROWSERS ?= --browser chromium --browser firefox --browser webkit
 
-.PHONY: install browsers test smoke regression api ui cross-browser parallel headed trace report allure coverage analyse review gate lint typecheck quality tasks clean
+.PHONY: allure-install allure-run install browsers test smoke regression api ui cross-browser parallel headed trace report allure coverage analyse review gate lint typecheck quality tasks clean
 
 install:            ## create venv and install pinned deps
 	python3 -m venv .venv && .venv/bin/pip install -r requirements.lock
@@ -29,8 +29,12 @@ trace:
 	$(PYTEST) --tracing retain-on-failure
 report:             ## summarise the latest real run
 	$(PY) scripts/summarise_results.py
-allure:             ## needs the allure CLI (Java) on PATH
+allure-install:     ## install JRE + official Allure CLI (scripts/install_allure.sh)
+	bash scripts/install_allure.sh
+allure:             ## HTML from existing test-results/allure-results -> reports/allure/index.html
 	allure generate test-results/allure-results -o reports/allure --clean
+allure-run:         ## fresh 3-browser run, then Allure HTML
+	rm -rf test-results/allure-results && $(PYTEST) -n 2 $(BROWSERS); allure generate test-results/allure-results -o reports/allure --clean
 coverage:
 	$(PYTEST) --collect-only -q >/dev/null && $(PY) scripts/coverage_report.py
 analyse:

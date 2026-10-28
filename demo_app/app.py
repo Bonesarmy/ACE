@@ -5,6 +5,7 @@ This is NOT the target application. Coverage against this app is demo coverage o
 
 from __future__ import annotations
 
+import math
 import re
 import secrets
 import threading
@@ -36,6 +37,7 @@ button{margin-top:12px;font-size:16px;padding:8px 16px;background:#0b3d91;color:
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media (max-width:600px){.grid{grid-template-columns:1fr} nav ul{flex-direction:column}}
 .card{border:1px solid #ccc;padding:12px}
+td{overflow-wrap:anywhere}
 </style></head><body>
 <header><span data-testid="brand">Demo Shop (DEMO APP)</span>
 <nav aria-label="Main"><ul>
@@ -214,7 +216,13 @@ def create_app() -> Flask:
         name, price = data.get("name"), data.get("price")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
             return "name must be a string of 1-100 characters"
-        if isinstance(price, bool) or not isinstance(price, (int, float)) or price < 0 or price > 1_000_000:
+        if (
+            isinstance(price, bool)
+            or not isinstance(price, (int, float))
+            or not math.isfinite(price)
+            or price < 0
+            or price > 1_000_000
+        ):
             return "price must be a number between 0 and 1000000"
         return None
 
@@ -231,7 +239,7 @@ def create_app() -> Flask:
         with store.lock:
             iid = store.next_id
             store.next_id += 1
-            item = {"id": iid, "name": data["name"].strip(), "price": float(data["price"]), "owner": user}
+            item = {"id": iid, "name": data["name"].strip(), "price": float(data["price"]) + 0.0, "owner": user}
             store.items[iid] = item
         return jsonify(item), 201, {"Location": f"/api/items/{iid}"}
 
@@ -252,7 +260,8 @@ def create_app() -> Flask:
     @app.get("/catalogue")
     def catalogue() -> Any:
         """UI view rendered from the API data (integration point)."""
-        q = request.args.get("q", "").lower()
+        raw_q = request.args.get("q", "")
+        q = raw_q.lower()
         rows = "".join(
             f"<tr><td>{i['id']}</td><td>{escape(i['name'])}</td><td>{i['price']:.2f}</td></tr>"
             for i in sorted(store.items.values(), key=lambda i: i["id"])
@@ -260,7 +269,7 @@ def create_app() -> Flask:
         )
 
         body = f"""<h1>Catalogue</h1><form role="search"><label for="q">Search items</label>
-<input id="q" name="q" value="{escape(q)}"><button type="submit">Search</button></form>
+<input id="q" name="q" value="{escape(raw_q)}"><button type="submit">Search</button></form>
 <table aria-label="Items"><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Price</th></tr></thead><tbody>{rows}</tbody></table>
 <p data-testid="count">{rows.count("<tr>")} result(s)</p>"""
         return page("Catalogue", body)

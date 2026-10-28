@@ -13,7 +13,7 @@ Product risks are defined in `docs/requirements.json` (RSK-01..RSK-14) and their
 | ID | Risk | Status |
 |---|---|---|
 | PRJ-01 | No real target URL — all coverage is demo-only | Open |
-| PRJ-02 | WebKit not executable on this host | Open (BLOCKED, T-005) |
+| PRJ-02 | WebKit not executable on this host | Mitigated 2026-10-28: deps installed via cdn-aws mirror; webkit green locally and in CI (T-005 REVIEW) |
 | PRJ-03 | CI workflows validated with actionlint but never run on GitHub | Open |
 | PRJ-04 | Visual baselines captured on dev box; will differ on CI fonts/rendering | Mitigated: visual excluded in CI until re-baselined |
 | PRJ-05 | Allure HTML not generated — allure CLI/Java not available | Open (raw allure-results produced) |

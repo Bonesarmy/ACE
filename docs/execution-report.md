@@ -30,10 +30,31 @@ Navigation timing, single run: chromium `/` load 9.3 ms, `/catalogue` 9.4 ms; fi
 ## Reports
 - HTML: `reports/report.html` (pytest-html, self-contained)
 - JUnit: `test-results/junit.xml`; machine summary: `test-results/results.json`
-- Allure: raw results in `test-results/allure-results/` (1325 files). **Allure HTML was not generated** — the allure CLI and Java are not installed on this host. Run `make allure` where they are available.
+- Allure: HTML at `reports/allure/index.html` (generated locally, see update below; gitignored, regenerate with `make allure-run`).
 
 ## Quality checks
 ruff check / ruff format --check: pass. mypy --strict: no issues (60 files). `scripts/review_tests.py`: 0 findings. `scripts/tasks.py validate`: register valid. actionlint on 3 workflows: pass.
 
+## Update — 2026-10-28 ~03:55 GMT (gap closure)
+**WebKit (ENV-001/002 resolved):** `deb.debian.org` still returned HTTP 500 over http and failed TLS via apt over https; switching the box apt source to `http://cdn-aws.deb.debian.org` let `playwright install-deps webkit` succeed. WebKit 27.2 now launches.
+
+**Canonical run (supersedes the one above):** `make allure-run` = `pytest -n 2 --browser chromium --browser firefox --browser webkit` — 179 collected, **179 passed**, 0 failed, 0 skipped, 30.7s. Includes 6 visual tests (dev-box baselines, WebKit baselines newly approved after review) and 9 new regression tests from EXP-001.
+Earlier same session: webkit-only run 76 passed, 2 skipped (no webkit baseline yet).
+
+**Allure HTML:** OpenJDK 21.0.13 + official Allure CLI 2.46.1 installed (`scripts/install_allure.sh`, `make allure-install`). `reports/allure/index.html` generated from the run above; Allure summary: 179 passed / 179. The report tree is regenerable and gitignored; run `make allure-run` (or `make allure` on existing results).
+
+**GitHub Actions (real runs, Bonesarmy/ACE):**
+| Run | Commit | Result |
+|---|---|---|
+| [40628450133](https://github.com/Bonesarmy/ACE/actions/runs/40628450133) (push) | 3dd1e31 | **failure** — quality passed; all 3 regression legs failed: empty `STANDARD_USER`/… secrets overrode demo defaults → 401 on login/token (framework bug) |
+| [40628798501](https://github.com/Bonesarmy/ACE/actions/runs/40628798501) (dispatch) | 3dd1e31 | failure (same cause) |
+| [40629007883](https://github.com/Bonesarmy/ACE/actions/runs/40629007883) (push) | fb33d3c | **success** — quality ✓; regression chromium 76 passed, firefox 76 passed, webkit 76 passed (visual excluded at that commit) |
+| [40629018118](https://github.com/Bonesarmy/ACE/actions/runs/40629018118) (dispatch, visual-baselines.yml) | fb33d3c | success — captured ubuntu-latest candidates for 3 browsers; reviewed and committed to `tests/visual/baselines-ci/` |
+Later runs with visual enabled: see the final section of this report.
+
+**Exploratory:** EXP-001 performed (see `docs/exploratory-sessions.md`): 5 defects (DEF-003…007), 4 fixed with regression tests, DEF-007 open.
+
+Quality checks after changes: ruff, ruff format, mypy (61 files), review_tests (0 findings), tasks validate — all pass. Gate with `GATE_REQUIRED_BROWSERS=chromium,firefox,webkit`: READY WITH RISKS (REQ-NFR-SEC-06 only).
+
 ## Not tested
-WebKit/Safari; real mobile devices; HTTPS Secure cookie (REQ-NFR-SEC-06); load/stress; manual accessibility with assistive tech; penetration testing; exploratory testing; CI workflows on GitHub runners; any real target system.
+Real mobile devices; HTTPS Secure cookie (REQ-NFR-SEC-06); load/stress; manual accessibility with assistive tech; penetration testing; any real target system. Allure HTML is not generated in CI (local only).
