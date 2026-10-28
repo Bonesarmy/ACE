@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "Status": {
+      "enum": [
+        "BACKLOG",
+        "ASSIGNED",
+        "IN_PROGRESS",
+        "REVIEW",
+        "APPROVED",
+        "COMPLETE",
+        "BLOCKED",
+        "REJECTED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "pattern": "^T-\\d{3}$",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    },
+    "inputs_and_dependencies": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Inputs And Dependencies",
+      "type": "array"
+    },
+    "files_changed": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Files Changed",
+      "type": "array"
+    },
+    "test_cases": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Test Cases",
+      "type": "array"
+    },
+    "requirement_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Requirement Ids",
+      "type": "array"
+    },
+    "execution_evidence": {
+      "description": "real artefact paths or 'not executed'",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Execution Evidence",
+      "type": "array"
+    },
+    "risks_and_issues": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Risks And Issues",
+      "type": "array"
+    },
+    "completion_status": {
+      "$ref": "#/$defs/Status"
+    },
+    "next_action": {
+      "title": "Next Action",
+      "type": "string"
+    }
+  },
+  "required": [
+    "task_id",
+    "agent",
+    "inputs_and_dependencies",
+    "files_changed",
+    "test_cases",
+    "requirement_ids",
+    "execution_evidence",
+    "risks_and_issues",
+    "completion_status",
+    "next_action"
+  ],
+  "title": "Handoff",
+  "type": "object"
+}

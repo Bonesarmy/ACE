@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "HistoryEntry": {
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "by": {
+          "title": "By",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "status",
+        "by"
+      ],
+      "title": "HistoryEntry",
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "BACKLOG",
+        "ASSIGNED",
+        "IN_PROGRESS",
+        "REVIEW",
+        "APPROVED",
+        "COMPLETE",
+        "BLOCKED",
+        "REJECTED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^T-\\d{3}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "objective": {
+      "minLength": 5,
+      "title": "Objective",
+      "type": "string"
+    },
+    "requirements": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Requirements",
+      "type": "array"
+    },
+    "risks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Risks",
+      "type": "array"
+    },
+    "agent": {
+      "title": "Agent",
+      "type": "string"
+    },
+    "inputs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "deliverables": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Deliverables",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "priority": {
+      "pattern": "^P[1-4]$",
+      "title": "Priority",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/Status",
+      "default": "BACKLOG"
+    },
+    "files_locked": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Files Locked",
+      "type": "array"
+    },
+    "handoffs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Handoffs",
+      "type": "array"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/HistoryEntry"
+      },
+      "title": "History",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "objective",
+    "agent",
+    "deliverables",
+    "acceptance_criteria",
+    "priority"
+  ],
+  "title": "Task",
+  "type": "object"
+}

@@ -1,0 +1,181 @@
+r"""Auditable task register + lifecycle for the agent organisation.
+
+BACKLOG -> ASSIGNED -> IN_PROGRESS -> REVIEW -> APPROVED -> COMPLETE (+ BLOCKED, REJECTED)
+
+Usage:
+  python scripts/tasks.py new --id T-001 --objective ... --agent ui-engineer \
+      --deliverable ... --accept ... [--req ..] [--risk ..] [--files ..]
+  python scripts/tasks.py move T-001 ASSIGNED [--by test-lead] [--reason ...]
+  python scripts/tasks.py handoff T-001 agents/handoffs/T-001-ui-engineer.json
+  python scripts/tasks.py list | validate | schema
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from agents.contracts.models import OPEN, TRANSITIONS, Handoff, HistoryEntry, Register, Status, Task
+
+REGISTER = Path("agents/tasks/register.json")
+
+
+def load() -> Register:
+    return Register.model_validate_json(REGISTER.read_text()) if REGISTER.exists() else Register()
+
+
+def save(reg: Register) -> None:
+    REGISTER.parent.mkdir(parents=True, exist_ok=True)
+    REGISTER.write_text(reg.model_dump_json(indent=2) + "\n")
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def find(reg: Register, tid: str) -> Task:
+    for t in reg.tasks:
+        if t.id == tid:
+            return t
+    raise SystemExit(f"no such task {tid}")
+
+
+def lock_conflicts(reg: Register, task: Task) -> list[str]:
+    mine = set(task.files_locked)
+    return [
+        f"{f} (held by {t.id})"
+        for t in reg.tasks
+        if t.id != task.id and t.status in OPEN
+        for f in t.files_locked
+        if f in mine
+    ]
+
+
+def transition(reg: Register, task: Task, new: Status, by: str, note: str = "") -> None:
+    if new not in TRANSITIONS[task.status]:
+        raise SystemExit(f"illegal transition {task.id}: {task.status} -> {new}")
+    if new in (Status.BLOCKED, Status.REJECTED) and not note:
+        raise SystemExit(f"{new} requires --reason")
+    if new == Status.ASSIGNED and (c := lock_conflicts(reg, task)):
+        raise SystemExit(f"file lock conflict: {', '.join(c)}")
+    if new == Status.IN_PROGRESS:
+        for dep in task.dependencies:
+            if find(reg, dep).status != Status.COMPLETE:
+                raise SystemExit(f"dependency {dep} not COMPLETE")
+    if new == Status.APPROVED and by != "test-lead":
+        raise SystemExit("only test-lead may approve")
+    if new == Status.REVIEW and not task.handoffs:
+        raise SystemExit("REVIEW requires a handoff record (use `handoff`)")
+    task.status = new
+    task.history.append(HistoryEntry(at=now(), status=new, by=by, note=note))
+
+
+def validate(reg: Register) -> list[str]:
+    errors: list[str] = []
+    ids = [t.id for t in reg.tasks]
+    if len(ids) != len(set(ids)):
+        errors.append("duplicate task ids")
+    for t in reg.tasks:
+        for d in t.dependencies:
+            if d not in ids:
+                errors.append(f"{t.id}: unknown dependency {d}")
+        prev = Status.BACKLOG
+        for h in t.history[1:]:
+            if h.status not in TRANSITIONS[prev]:
+                errors.append(f"{t.id}: illegal history {prev}->{h.status}")
+            prev = h.status
+        if t.history and t.history[-1].status != t.status:
+            errors.append(f"{t.id}: status does not match history")
+        for hp in t.handoffs:
+            try:
+                Handoff.model_validate_json(Path(hp).read_text())
+            except Exception as exc:  # report every invalid handoff, do not hide it
+                errors.append(f"{t.id}: invalid handoff {hp}: {exc}")
+        if t.status in OPEN and (c := lock_conflicts(reg, t)):
+            errors.append(f"{t.id}: lock conflict {c}")
+    return errors
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new")
+    n.add_argument("--id", required=True)
+    n.add_argument("--objective", required=True)
+    n.add_argument("--agent", required=True)
+    n.add_argument("--req", nargs="*", default=[])
+    n.add_argument("--risk", nargs="*", default=[])
+    n.add_argument("--input", nargs="*", default=[])
+    n.add_argument("--depends", nargs="*", default=[])
+    n.add_argument("--deliverable", nargs="+", required=True)
+    n.add_argument("--accept", nargs="+", required=True)
+    n.add_argument("--priority", default="P2")
+    n.add_argument("--files", nargs="*", default=[])
+    m = sub.add_parser("move")
+    m.add_argument("id")
+    m.add_argument("status", type=Status)
+    m.add_argument("--by", default="test-lead")
+    m.add_argument("--reason", default="")
+    h = sub.add_parser("handoff")
+    h.add_argument("id")
+    h.add_argument("path")
+    sub.add_parser("list")
+    sub.add_parser("validate")
+    sub.add_parser("schema")
+    a = ap.parse_args()
+    reg = load()
+    if a.cmd == "new":
+        if any(t.id == a.id for t in reg.tasks):
+            raise SystemExit(f"{a.id} exists")
+        t = Task(
+            id=a.id,
+            objective=a.objective,
+            agent=a.agent,
+            requirements=a.req,
+            risks=a.risk,
+            inputs=a.input,
+            dependencies=a.depends,
+            deliverables=a.deliverable,
+            acceptance_criteria=a.accept,
+            priority=a.priority,
+            files_locked=a.files,
+            history=[HistoryEntry(at=now(), status=Status.BACKLOG, by="test-lead")],
+        )
+        reg.tasks.append(t)
+    elif a.cmd == "move":
+        transition(reg, find(reg, a.id), a.status, a.by, a.reason)
+    elif a.cmd == "handoff":
+        t = find(reg, a.id)
+        ho = Handoff.model_validate_json(Path(a.path).read_text())
+        if ho.task_id != t.id or ho.agent != t.agent:
+            raise SystemExit("handoff task_id/agent does not match task")
+        t.handoffs.append(a.path)
+        transition(reg, t, Status.REVIEW, t.agent, f"handoff {a.path}")
+    elif a.cmd == "list":
+        for t in reg.tasks:
+            print(f"{t.id} {t.status:<11} {t.priority} {t.agent:<24} {t.objective}")
+        return
+    elif a.cmd == "schema":
+        out = Path("agents/contracts")
+        (out / "task.schema.json").write_text(json.dumps(Task.model_json_schema(), indent=2) + "\n")
+        (out / "handoff.schema.json").write_text(json.dumps(Handoff.model_json_schema(), indent=2) + "\n")
+        print("schemas written")
+        return
+    elif a.cmd == "validate":
+        errs = validate(reg)
+        print("\n".join(errs) or f"register valid ({len(reg.tasks)} tasks)")
+        raise SystemExit(1 if errs else 0)
+    errs = validate(reg)
+    if errs:
+        raise SystemExit("register invalid after change:\n" + "\n".join(errs))
+    save(reg)
+    print(f"ok: {a.cmd}")
+
+
+if __name__ == "__main__":
+    main()

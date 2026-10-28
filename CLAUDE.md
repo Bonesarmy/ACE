@@ -1,0 +1,17 @@
+# CLAUDE.md — operating rules for agents in this repo
+- The **test-lead** agent orchestrates. It delegates via `scripts/tasks.py` and approves in REVIEW. No other agent may approve.
+- Every task needs a register entry. Every REVIEW needs a handoff JSON that validates against `agents/contracts/handoff.schema.json`.
+- A task declares its `files`. Two open tasks may not hold overlapping files (the lock is enforced).
+- Tests must:
+  - carry `req`/`risk` markers (collection fails otherwise)
+  - not use `time.sleep` or `wait_for_timeout`
+  - use web-first `expect` assertions
+  - prefer role, label or test-id locators
+  - use fixtures to create and clean up data
+  - stay independent and xdist-safe
+- Never fabricate results. Counts come only from `test-results/results.json` produced by a real run.
+- Label demo results as DEMO. Never present them as target coverage.
+- Never commit secrets. Evidence passes through `framework/utils/redact.py`.
+- Visual baselines change only via `scripts/approve_visual.py` after human review.
+- Before handoff, run: `make quality`, then the relevant suite.
+- Release: `scripts/quality_gate.py` gives a recommendation, the Test Lead writes `docs/release-assessment.md`, and a human approves.

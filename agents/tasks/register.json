@@ -1,0 +1,377 @@
+{
+  "tasks": [
+    {
+      "id": "T-001",
+      "objective": "Establish repo, venv, pinned deps and browsers",
+      "requirements": [],
+      "risks": [],
+      "agent": "data-environment",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "pyproject.toml",
+        "requirements.lock"
+      ],
+      "acceptance_criteria": [
+        "pip install succeeds",
+        "playwright browsers installed or blocker recorded"
+      ],
+      "priority": "P1",
+      "status": "COMPLETE",
+      "files_locked": [
+        "pyproject.toml",
+        "requirements.lock",
+        ".env.example"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-001-data-environment.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:05+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:07+00:00",
+          "status": "IN_PROGRESS",
+          "by": "data-environment",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:07+00:00",
+          "status": "REVIEW",
+          "by": "data-environment",
+          "note": "handoff agents/handoffs/T-001-data-environment.json"
+        },
+        {
+          "at": "2026-10-28T03:04:07+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:07+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-002",
+      "objective": "Design framework fixtures, page objects, API client, evidence",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [],
+      "dependencies": [
+        "T-001"
+      ],
+      "deliverables": [
+        "framework/",
+        "conftest.py",
+        "pytest.ini"
+      ],
+      "acceptance_criteria": [
+        "ruff+mypy pass",
+        "evidence written on failure"
+      ],
+      "priority": "P1",
+      "status": "COMPLETE",
+      "files_locked": [
+        "framework/",
+        "conftest.py",
+        "pytest.ini"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-002-qa-architect.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:05+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:07+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-002-qa-architect.json"
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-003",
+      "objective": "Implement smoke and UI tests for DEMO app",
+      "requirements": [
+        "REQ-AUTH-01",
+        "REQ-CONTACT-01"
+      ],
+      "risks": [
+        "RSK-02"
+      ],
+      "agent": "ui-engineer",
+      "inputs": [],
+      "dependencies": [
+        "T-002"
+      ],
+      "deliverables": [
+        "tests/smoke",
+        "tests/ui",
+        "tests/e2e"
+      ],
+      "acceptance_criteria": [
+        "pass on chromium",
+        "no sleeps, role/label locators"
+      ],
+      "priority": "P1",
+      "status": "COMPLETE",
+      "files_locked": [
+        "tests/smoke",
+        "tests/ui",
+        "tests/e2e"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-003-ui-engineer.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:05+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "IN_PROGRESS",
+          "by": "ui-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "REVIEW",
+          "by": "ui-engineer",
+          "note": "handoff agents/handoffs/T-003-ui-engineer.json"
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-004",
+      "objective": "Implement API tests against /openapi.json contract",
+      "requirements": [
+        "REQ-API-02",
+        "REQ-API-03"
+      ],
+      "risks": [
+        "RSK-04"
+      ],
+      "agent": "api-engineer",
+      "inputs": [],
+      "dependencies": [
+        "T-002"
+      ],
+      "deliverables": [
+        "tests/api",
+        "framework/api"
+      ],
+      "acceptance_criteria": [
+        "schemas validated with pydantic",
+        "auth boundaries covered"
+      ],
+      "priority": "P1",
+      "status": "COMPLETE",
+      "files_locked": [
+        "tests/api"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-004-api-engineer.json"
+      ],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "IN_PROGRESS",
+          "by": "api-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:09+00:00",
+          "status": "REVIEW",
+          "by": "api-engineer",
+          "note": "handoff agents/handoffs/T-004-api-engineer.json"
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-005",
+      "objective": "Run cross-browser matrix chromium/firefox/webkit",
+      "requirements": [
+        "REQ-NFR-RESP-01"
+      ],
+      "risks": [
+        "RSK-12"
+      ],
+      "agent": "cross-browser-engineer",
+      "inputs": [],
+      "dependencies": [
+        "T-003"
+      ],
+      "deliverables": [
+        "docs/coverage-matrix.md browser matrix"
+      ],
+      "acceptance_criteria": [
+        "all three browsers executed"
+      ],
+      "priority": "P2",
+      "status": "BLOCKED",
+      "files_locked": [
+        "tests/responsive"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cross-browser-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "BLOCKED",
+          "by": "test-lead",
+          "note": "WebKit launch fails: host missing libs; apt mirror 500 so playwright install --with-deps cannot run. Chromium+Firefox executed."
+        }
+      ]
+    },
+    {
+      "id": "T-006",
+      "objective": "Release recommendation from real results",
+      "requirements": [],
+      "risks": [],
+      "agent": "release-assurance",
+      "inputs": [],
+      "dependencies": [
+        "T-003",
+        "T-004"
+      ],
+      "deliverables": [
+        "docs/release-assessment.md"
+      ],
+      "acceptance_criteria": [
+        "uses quality_gate.py output"
+      ],
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "files_locked": [
+        "docs/release-assessment.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-28T03:04:06+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-28T03:06:10+00:00",
+          "status": "IN_PROGRESS",
+          "by": "release-assurance",
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

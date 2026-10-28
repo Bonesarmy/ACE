@@ -1,0 +1,2 @@
+{"task_id":"T-002","agent":"qa-architect","inputs_and_dependencies":["T-001"],"files_changed":["framework/","conftest.py","pytest.ini"],"test_cases":[],"requirement_ids":[],
+"execution_evidence":["ruff check, ruff format --check, mypy --strict: pass (60 files)","failure evidence verified with a temporary failing probe test (screenshot, trace, console errors, env) - probe deleted"],"risks_and_issues":["pytest-playwright fallback base_url shadowed plugin fixture; fixed via conftest re-export"],"completion_status":"REVIEW","next_action":"Test Lead review"}
