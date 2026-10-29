@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -263,12 +264,12 @@ def _snapshot_state() -> dict[str, Any]:
         "handed_over": set(_HANDED_OVER),
         "in_progress": set(_IN_PROGRESS),
         "finished": set(_FINISHED),
-        "sigterm": (_SIGTERM_DEFERRED, _SIGTERM_LATE),
+        "signals": (_SIGNAL_DEFERRED, _SIGNALS_SEEN, _SIGNALS_DEFERRED),
     }
 
 
 def _restore_state(state: dict[str, Any]) -> None:
-    global _SIGTERM_DEFERRED, _SIGTERM_LATE
+    global _SIGNAL_DEFERRED, _SIGNALS_SEEN, _SIGNALS_DEFERRED
     _reset_session_state()
     _RESULTS.update(state["results"])
     _SCRUB_FAILURES.extend(state["scrub_failures"])
@@ -278,7 +279,7 @@ def _restore_state(state: dict[str, Any]) -> None:
     _HANDED_OVER.update(state["handed_over"])
     _IN_PROGRESS.update(state["in_progress"])
     _FINISHED.update(state["finished"])
-    _SIGTERM_DEFERRED, _SIGTERM_LATE = state["sigterm"]
+    _SIGNAL_DEFERRED, _SIGNALS_SEEN, _SIGNALS_DEFERRED = state["signals"]
 
 
 def _begin_session_state(config: pytest.Config) -> None:
@@ -303,7 +304,7 @@ def _end_session_state(config: pytest.Config) -> None:
 
 
 def _reset_session_state() -> None:
-    global _SIGTERM_DEFERRED, _SIGTERM_LATE
+    global _SIGNAL_DEFERRED, _SIGNALS_SEEN, _SIGNALS_DEFERRED
     _RESULTS.clear()
     _SCRUB_FAILURES.clear()
     _INTEGRITY.clear()
@@ -312,8 +313,9 @@ def _reset_session_state() -> None:
     _HANDED_OVER.clear()
     _IN_PROGRESS.clear()
     _FINISHED.clear()
-    _SIGTERM_DEFERRED = False
-    _SIGTERM_LATE = False
+    _SIGNAL_DEFERRED = False
+    _SIGNALS_SEEN = 0
+    _SIGNALS_DEFERRED = 0
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -328,7 +330,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         RESULTS_PATH.unlink(missing_ok=True)
         SCRUB_MARKER_PATH.unlink(missing_ok=True)
         _refuse_unsafe_start(session)
-    _install_sigterm_handler(config)  # controller and xdist workers
+    _install_signal_handlers(config)  # controller and xdist workers
 
 
 def _refuse_unsafe_start(session: pytest.Session) -> None:
@@ -351,68 +353,100 @@ def _refuse_unsafe_start(session: pytest.Session) -> None:
         )
 
 
-# --- SIGTERM => orderly interrupt, so session-end scrubbing runs (CI cancel: SIGINT, SIGTERM, then SIGKILL) ---
+# --- Interrupt signals (SIGINT, SIGTERM): an orderly interrupt, then no second abort until scrubbing is done ---
+# CI cancel (GitHub Actions): SIGINT, SIGTERM 7.5 s later, SIGKILL 2.5 s after that.
+# Semantics per session (README: secret masking):
+#   1st SIGINT/SIGTERM: KeyboardInterrupt => orderly interrupt; session teardown, scrub, results.json, marker run.
+#   2nd: deferred (a notice is printed) until the scrub, results.json and the marker decision are done; exit 2.
+#   3rd: aborts at once (KeyboardInterrupt wherever the process is): artifacts may stay unscrubbed, no marker.
+# A signal that first arrives while the session is already ending counts the same way, but is deferred.
 
-_SIGTERM_INSTALLED = pytest.StashKey[bool]()  # per session: this session replaced the default disposition
-_SIGTERM_DEFERRED = False  # an interrupt is being handled or the session is ending: record SIGTERM, do not raise
-_SIGTERM_LATE = False  # a SIGTERM arrived while deferred
+ABORT_ON_SIGNAL = 3  # the third interrupt signal of a session aborts without waiting for the scrub
+_DEFAULT_HANDLERS = {signal.SIGINT: signal.default_int_handler, signal.SIGTERM: signal.SIG_DFL}
+_SIGNALS_INSTALLED = pytest.StashKey[dict[int, Any]]()  # per session: signal -> handler it replaced
+_SIGNAL_DEFERRED = False  # an interrupt is being handled or the session is ending: record signals, do not raise
+_SIGNALS_SEEN = 0  # interrupt signals received by our handler in this session
+_SIGNALS_DEFERRED = 0  # of those, deferred
 
 
-def _on_sigterm(signum: int, frame: FrameType | None) -> None:
-    """Turn SIGTERM into KeyboardInterrupt (what pytest gets for SIGINT), so pytest_sessionfinish still runs.
+def _notify(text: str) -> None:
+    """Straight to fd 2: the terminal reporter may be busy, and a signal handler must not block on it."""
+    # no stderr (detached): the deferral still happens and is listed in the terminal summary
+    with contextlib.suppress(OSError):
+        os.write(2, text.encode("utf-8", "replace"))
 
-    Once an interrupt is being handled or the session is ending, a further SIGTERM must not abort the
-    scrub half-way: it is recorded and the run is reported as interrupted (exit status 2)."""
-    global _SIGTERM_LATE
-    if _SIGTERM_DEFERRED:
-        _SIGTERM_LATE = True
+
+def _on_interrupt_signal(signum: int, frame: FrameType | None) -> None:
+    """SIGINT/SIGTERM handler, see the semantics above."""
+    global _SIGNAL_DEFERRED, _SIGNALS_SEEN, _SIGNALS_DEFERRED
+    _SIGNALS_SEEN += 1
+    name = signal.Signals(signum).name
+    if _SIGNALS_SEEN >= ABORT_ON_SIGNAL:
+        raise KeyboardInterrupt(
+            f"{name} received (interrupt signal {_SIGNALS_SEEN}): aborting without waiting for artifact scrubbing; "
+            "artifacts may hold unmasked secrets and no scrub-complete marker is written"
+        )
+    if _SIGNAL_DEFERRED:
+        _SIGNALS_DEFERRED += 1
+        left = ABORT_ON_SIGNAL - _SIGNALS_SEEN
+        _notify(
+            f"\n{name} received while the run is being interrupted or is ending: deferred until artifact "
+            f"scrubbing, results.json and the scrub-complete marker decision are done. Send {left} more interrupt "
+            "signal(s) to abort without scrubbing.\n"
+        )
         return
-    raise KeyboardInterrupt("SIGTERM received: run interrupted so that session-end artifact scrubbing still runs")
+    _SIGNAL_DEFERRED = True  # from now on, until the session has ended, further signals are deferred
+    raise KeyboardInterrupt(f"{name} received: run interrupted; session-end artifact scrubbing still runs")
 
 
-def _install_sigterm_handler(config: pytest.Config) -> None:
-    """Only over the default disposition: a handler installed by someone else (CI wrapper, embedding tool, or an
-    enclosing session of this process, which then also restores it) stays."""
+def _install_signal_handlers(config: pytest.Config) -> None:
+    """Only over the default handler (SIGINT: Python's default_int_handler, SIGTERM: SIG_DFL), only in the main
+    thread. A handler installed by someone else (CI wrapper, embedding tool, or an enclosing session of this
+    process, which then also restores it) stays."""
     if threading.current_thread() is not threading.main_thread():
         return  # signal.signal only works in the main thread
-    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
-        return
-    signal.signal(signal.SIGTERM, _on_sigterm)
-    config.stash[_SIGTERM_INSTALLED] = True
+    installed: dict[int, Any] = {}
+    for signum, default in _DEFAULT_HANDLERS.items():
+        if signal.getsignal(signum) is default:
+            signal.signal(signum, _on_interrupt_signal)
+            installed[signum] = default
+    config.stash[_SIGNALS_INSTALLED] = installed
 
 
-def _restore_sigterm_handler(config: pytest.Config) -> None:
-    """Put the previous (default) disposition back if this session installed ours and nobody replaced it since."""
-    if not config.stash.get(_SIGTERM_INSTALLED, False) or threading.current_thread() is not threading.main_thread():
+def _restore_signal_handlers(config: pytest.Config) -> None:
+    """Put back the handlers this session replaced, unless someone replaced ours in the meantime."""
+    installed = config.stash.get(_SIGNALS_INSTALLED, {})
+    if not installed or threading.current_thread() is not threading.main_thread():
         return
-    if signal.getsignal(signal.SIGTERM) is _on_sigterm:
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
-    config.stash[_SIGTERM_INSTALLED] = False
+    for signum, previous in installed.items():
+        if signal.getsignal(signum) is _on_interrupt_signal:
+            signal.signal(signum, previous)
+    config.stash[_SIGNALS_INSTALLED] = {}
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_keyboard_interrupt(excinfo: Any) -> None:
-    """The interrupt is being handled: from now on SIGTERM must not abort the orderly shutdown."""
-    global _SIGTERM_DEFERRED
-    _SIGTERM_DEFERRED = True
+    """The interrupt is being handled (also one not raised by our handler): defer further signals."""
+    global _SIGNAL_DEFERRED
+    _SIGNAL_DEFERRED = True
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_sessionfinish")
-def pytest_sessionfinish_sigterm_guard(session: pytest.Session, exitstatus: int) -> Generator[None, None, None]:
-    """Outermost wrapper: SIGTERM is deferred while session teardown, the xdist hand-over and the scrub run;
-    the previous handler is restored when the session has ended."""
-    global _SIGTERM_DEFERRED
-    _SIGTERM_DEFERRED = True
+def pytest_sessionfinish_signal_guard(session: pytest.Session, exitstatus: int) -> Generator[None, None, None]:
+    """Outermost wrapper: interrupt signals are deferred while session teardown, the xdist hand-over, the scrub,
+    results.json and the marker decision run; the previous handlers are restored when the session has ended."""
+    global _SIGNAL_DEFERRED
+    _SIGNAL_DEFERRED = True
     try:
         return (yield)
     finally:
-        _restore_sigterm_handler(session.config)
+        _restore_signal_handlers(session.config)
         _end_session_state(session.config)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     # also when the session never reached pytest_sessionfinish (e.g. a usage error in pytest_sessionstart)
-    _restore_sigterm_handler(config)
+    _restore_signal_handlers(config)
     _end_session_state(config)
 
 
@@ -508,14 +542,45 @@ def _scrub_warning(failure: ScrubFailure) -> str:
     )
 
 
+def _debug_warnings(config: pytest.Config) -> list[str]:
+    """--debug (value or not, command line, addopts or PYTEST_ADDOPTS) or PYTEST_DEBUG together with --alluredir.
+
+    pytest's internal trace includes xdist's log of serialised worker reports, and with them the runtime secrets
+    streamed to the controller (attribute REPORT_SECRETS_ATTR), unmasked. Neither the debug log nor stderr is
+    scrubbed or covered by the scrub-complete marker."""
+    if not config.getoption("allure_report_dir", None):
+        return []
+    warnings = []
+    debug = getattr(config.option, "debug", None)
+    if debug:
+        warnings.append(
+            f"--debug is active together with --alluredir: the debug log '{debug}' records xdist's serialised test "
+            "reports, including runtime secrets streamed from workers, UNMASKED. It is not scrubbed and not covered "
+            "by the scrub-complete marker: delete it, never keep or upload it (README: secret masking)."
+        )
+    if os.getenv("PYTEST_DEBUG"):
+        warnings.append(
+            "PYTEST_DEBUG is set together with --alluredir: pytest's internal trace on stderr records xdist's "
+            "serialised test reports, including runtime secrets streamed from workers, UNMASKED. Never keep or "
+            "upload this terminal output or CI log (README: secret masking)."
+        )
+    return warnings
+
+
 def pytest_report_header(config: pytest.Config) -> list[str]:
-    return [f"WARNING: {w}" for w in unsafe_secrets()]
+    return [f"WARNING: {w}" for w in [*unsafe_secrets(), *_debug_warnings(config)]]
 
 
 def pytest_terminal_summary(terminalreporter: Any, exitstatus: int, config: pytest.Config) -> None:
     """Repeat masking warnings at the end of the run, where they are seen."""
     lines = [f"WARNING: {w}" for w in unsafe_secrets()] + [_scrub_warning(f) for f in _SCRUB_FAILURES]
     lines += [f"WARNING: {INTEGRITY_PREFIX}{name}: {message}" for name, message in _INTEGRITY]
+    lines += [f"WARNING: {w}" for w in _debug_warnings(config)]
+    if _SIGNALS_DEFERRED:
+        lines.append(
+            f"WARNING: {_SIGNALS_DEFERRED} interrupt signal(s) were deferred so that artifact scrubbing, "
+            "results.json and the scrub-complete marker decision could finish; the run is reported as interrupted."
+        )
     if lines and _is_controller():
         terminalreporter.section("secret masking", sep="=", yellow=True, bold=True)
         for line in lines:
@@ -648,8 +713,8 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         _scrub_allure_results(alluredir)
     if (scrub.failures or _INTEGRITY) and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED  # evidence is incomplete: never exit 0
-    if _SIGTERM_LATE and session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
-        session.exitstatus = pytest.ExitCode.INTERRUPTED  # SIGTERM during session end: the run was cancelled
+    if _SIGNALS_DEFERRED and session.exitstatus in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
+        session.exitstatus = pytest.ExitCode.INTERRUPTED  # interrupt signal during session end: run was cancelled
     rows = []
     for item in getattr(session, "items", []):
         ids = [str(a) for m in TRACE_MARKERS for mk in item.iter_markers(m) for a in mk.args]

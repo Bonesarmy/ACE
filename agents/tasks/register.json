@@ -1240,13 +1240,15 @@
         "make quality passes; full chromium run left in test-results/results.json"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "framework/fixtures/core.py",
         "tests/security/test_signal_safety.py",
         "README.md"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-018-security-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T16:26:48+00:00",
@@ -1259,6 +1261,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-29T07:12:10+00:00",
+          "status": "IN_PROGRESS",
+          "by": "security-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:26:15+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-018-security-engineer.json"
         }
       ]
     },

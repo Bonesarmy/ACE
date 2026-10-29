@@ -335,6 +335,7 @@ def test_sigterm_to_xdist_controller_is_scrubbed(inner_project: Path, workers: s
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-016")
 @pytest.mark.parametrize("signame", ["sigterm", "sigint"])
 def test_interrupt_with_unprocessed_worker_events_removes_allure(inner_project: Path, signame: str) -> None:
     """The controller is interrupted while a finished test's events (and its streamed token) are still queued.
@@ -585,3 +586,191 @@ def test_nested_in_process_session_keeps_outer_state(inner_project: Path) -> Non
     }
     assert _marker(inner_project).is_file()
     assert [t["test"] for t in _results(nested)["tests"]] == ["test_nested.py::test_x"]
+
+
+# --- T-018: a second interrupt signal is deferred until scrubbing is done; the third aborts --------------------
+
+# The first SIGINT comes from the controller's own logfinish hook once every echo test has reported (serial or
+# -n 2); the later ones from the controller's own tryfirst pytest_sessionfinish, i.e. during session end before
+# xdist's worker teardown and the scrub. Fixed points in the controller process: no timing.
+REPEAT_CONFTEST = """
+    import os
+    import signal
+
+    import pytest
+
+    _finished = []
+
+
+    def pytest_runtest_logfinish(nodeid, location):
+        if os.environ.get("PYTEST_XDIST_WORKER") or "echo" not in nodeid:
+            return
+        _finished.append(nodeid)
+        if len(_finished) == 5:
+            os.kill(os.getpid(), signal.SIGINT)  # first Ctrl-C
+
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_sessionfinish(session):
+        if os.environ.get("PYTEST_XDIST_WORKER"):
+            return
+        for _ in range(int(os.environ["LATE_SIGINTS"])):
+            os.kill(os.getpid(), signal.SIGINT)  # Ctrl-C pressed again while the run is ending
+"""
+DEFERRED_NOTICE = "SIGINT received while the run is being interrupted or is ending: deferred"
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_second_sigint_during_session_end_is_deferred(inner_project: Path, workers: str) -> None:
+    """Ctrl-C twice: the second press must not abort the scrub, results.json or the marker decision."""
+    _setup(inner_project, ECHO_TESTS, REPEAT_CONFTEST)
+    run = _pytest(inner_project, "-n", workers, *ARTIFACTS, LATE_SIGINTS="1")
+    _assert_scrubbed_interrupt(inner_project, run, ECHOED)  # exit 2, 0 tokens, results.json, gate 3, marker rule
+    assert DEFERRED_NOTICE in run.stderr
+    assert "1 interrupt signal(s) were deferred" in run.stdout
+    if workers == "0":
+        assert _marker(inner_project).is_file()  # serial: every secret known in-process, scrub completed
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_third_interrupt_signal_aborts_without_marker(inner_project: Path) -> None:
+    """Ctrl-C three times: the second is deferred (with a notice), the third aborts at once; no marker."""
+    _setup(inner_project, ECHO_TESTS, REPEAT_CONFTEST)
+    run = _pytest(inner_project, *ARTIFACTS, LATE_SIGINTS="2")
+    output = run.stdout + run.stderr
+    assert run.returncode != 0, output
+    assert run.stderr.count(DEFERRED_NOTICE) == 1, output  # the second signal, deferred
+    assert "Send 1 more interrupt signal(s) to abort without scrubbing." in run.stderr
+    assert "SIGINT received (interrupt signal 3): aborting" in output  # the third
+    assert not _marker(inner_project).exists()  # aborted before the scrub: never marked clean
+    assert not (inner_project / "test-results/results.json").exists()
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_sigint_handler_installed_only_over_default_and_restored(inner_project: Path) -> None:
+    """SIGINT gets the same handler rules as SIGTERM: default only, main thread only, restored afterwards."""
+    _setup(inner_project, SINGLE_TEST)
+    script = textwrap.dedent(
+        """
+        import json
+        import signal
+        import threading
+
+        import pytest
+
+        seen = {}
+
+
+        def custom(signum, frame):
+            seen["custom-called"] = True
+
+
+        def describe(handler):
+            if handler is signal.default_int_handler:
+                return "python-default"
+            if handler is signal.SIG_DFL:
+                return "SIG_DFL"
+            if handler is custom:
+                return "custom"
+            return "framework" if getattr(handler, "__module__", "") == "framework.fixtures.core" else repr(handler)
+
+
+        class Probe:
+            def __init__(self, key, calls=0):
+                self.key = key
+                self.calls = calls
+
+            def pytest_runtest_call(self, item):
+                row = {"int": describe(signal.getsignal(signal.SIGINT))}
+                row["term"] = describe(signal.getsignal(signal.SIGTERM))
+                handler = signal.getsignal(signal.SIGINT)
+                outcomes = []
+                for _ in range(self.calls):  # call the installed handler directly: 1st raises, 2nd defers, 3rd raises
+                    try:
+                        handler(signal.SIGINT, None)
+                        outcomes.append("deferred")
+                    except KeyboardInterrupt:
+                        outcomes.append("KeyboardInterrupt")
+                row["outcomes"] = outcomes
+                seen[self.key] = row
+
+
+        args = ["-p", "no:cacheprovider", "-q", "test_inner.py"]
+        seen["rc-default"] = int(pytest.main(args, plugins=[Probe("default-run")]))
+        seen["after-default"] = describe(signal.getsignal(signal.SIGINT))
+        seen["rc-calls"] = int(pytest.main(args, plugins=[Probe("calls-run", calls=3)]))
+        seen["after-calls"] = describe(signal.getsignal(signal.SIGINT))
+        signal.signal(signal.SIGINT, custom)
+        seen["rc-custom"] = int(pytest.main(args, plugins=[Probe("custom-run")]))
+        seen["after-custom"] = describe(signal.getsignal(signal.SIGINT))
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        result = {}
+        def run_in_thread():
+            result["rc"] = int(pytest.main(args, plugins=[Probe("thread-run")]))
+
+
+        worker = threading.Thread(target=run_in_thread)
+        worker.start()
+        worker.join()
+        seen["rc-thread"] = result["rc"]
+        seen["after-thread"] = describe(signal.getsignal(signal.SIGINT))
+        print("SEEN=" + json.dumps(seen))
+        """
+    )
+    (inner_project / "drive.py").write_text(script)
+    run = _run(inner_project, [sys.executable, "drive.py"])
+    line = next((x for x in run.stdout.splitlines() if x.startswith("SEEN=")), None)
+    assert line is not None, run.stdout + run.stderr
+    seen = json.loads(line.removeprefix("SEEN="))
+    assert seen["default-run"] == {"int": "framework", "term": "framework", "outcomes": []}
+    assert (seen["rc-default"], seen["after-default"]) == (0, "python-default")  # restored at session end
+    assert seen["calls-run"]["outcomes"] == ["KeyboardInterrupt", "deferred", "KeyboardInterrupt"]
+    assert seen["rc-calls"] == 2  # a deferred signal => the run is reported as interrupted
+    assert seen["after-calls"] == "python-default"
+    assert seen["custom-run"] == {"int": "custom", "term": "framework", "outcomes": []}  # someone else's: kept
+    assert (seen["rc-custom"], seen["after-custom"]) == (0, "custom")
+    assert seen["thread-run"] == {"int": "python-default", "term": "SIG_DFL", "outcomes": []}  # not main thread
+    assert (seen["rc-thread"], seen["after-thread"]) == (0, "python-default")
+
+
+# --- T-018: --debug / PYTEST_DEBUG together with --alluredir prints a visible warning ------------------------
+
+DEBUG_WARNING = "--debug is active together with --alluredir"
+PYTEST_DEBUG_WARNING = "PYTEST_DEBUG is set together with --alluredir"
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize("source", ["cli-flag", "cli-file", "ini-addopts", "env-pytest-debug"])
+def test_debug_with_alluredir_warns(inner_project: Path, source: str) -> None:
+    """The debug trace holds xdist's serialised reports with streamed secrets; warn whenever Allure is kept too."""
+    _setup(inner_project, SINGLE_TEST)
+    args: list[str] = []
+    env: dict[str, str] = {}
+    expected = DEBUG_WARNING
+    if source == "cli-flag":
+        args = ["--debug"]
+    elif source == "cli-file":
+        args = ["--debug=custom-debug.log"]
+    elif source == "ini-addopts":
+        (inner_project / "pytest.ini").write_text(INNER_INI + "addopts = --debug=ini-debug.log\n")
+    else:
+        env = {"PYTEST_DEBUG": "1"}
+        expected = PYTEST_DEBUG_WARNING
+    run = _pytest(inner_project, *args, "--alluredir", "out/allure", **env)
+    assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
+    summary = run.stdout.split("secret masking", 1)
+    assert len(summary) == 2, run.stdout[-2000:]  # the warning section of the terminal summary
+    assert f"WARNING: {expected}" in summary[1]
+    assert "UNMASKED" in summary[1]
+    if source == "cli-file":
+        assert "'custom-debug.log'" in summary[1]  # names the file to delete
+    control = _pytest(inner_project, *args, **env)  # same debug setting without --alluredir: no warning
+    assert control.returncode == 0, control.stdout[-2000:]
+    assert "together with --alluredir" not in control.stdout + control.stderr
+    for log in inner_project.glob("*debug*.log"):
+        log.unlink()  # unscrubbed debug logs never outlive the test (tmp_path anyway)
