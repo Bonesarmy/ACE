@@ -118,6 +118,7 @@ def test_gate_not_ready_names_critical_failure(tmp_path: Path) -> None:
 
 
 @pytest.mark.defect("DEF-017")
+@pytest.mark.defect("DEF-010")
 def test_gate_insufficient_when_no_file(tmp_path: Path) -> None:
     r = _gate(tmp_path / "missing.json")
     assert r.returncode == 3
@@ -163,6 +164,7 @@ def test_gate_insufficient_on_incomplete_real_test(tmp_path: Path) -> None:
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-017")
 @pytest.mark.parametrize(
     "records",
     [
@@ -299,6 +301,7 @@ def test_gate_record_text_is_one_markdown_safe_line(tmp_path: Path) -> None:
 
 
 @pytest.mark.defect("DEF-017")
+@pytest.mark.defect("DEF-010")
 def test_summary_no_file_says_no_tests_run(tmp_path: Path) -> None:
     r = _summary(tmp_path / "missing.json")
     assert r.returncode == 2
