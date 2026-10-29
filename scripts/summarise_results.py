@@ -23,6 +23,11 @@ def is_synthetic(t: dict[str, Any]) -> bool:
     return str(t.get("test", "")).startswith(INTEGRITY_PREFIX)
 
 
+def one_line(value: object) -> str:
+    """One safe line for Markdown or plain text: collapse whitespace, escape `|` and backticks."""
+    return " ".join(str(value).split()).replace("|", "\\|").replace("`", "\\`")
+
+
 synthetic = [t for t in data["tests"] if is_synthetic(t)]
 tests = [t for t in data["tests"] if not is_synthetic(t)]
 c = Counter(t["outcome"] for t in tests)
@@ -48,4 +53,4 @@ if synthetic:
     print("## EVIDENCE INTEGRITY: this run is not clean evidence")
     print(f"{len(synthetic)} synthetic record(s) added by the framework; not tests, excluded from the counts above.")
     for t in synthetic:
-        print(f"- {t['test']}: {t.get('message', '(no message)')}")
+        print(f"- {one_line(t['test'])}: {one_line(t.get('message', '(no message)'))}")

@@ -1,4 +1,4 @@
-"""Gate and summary reporting over fixture results.json files (T-012).
+"""Gate and summary reporting over fixture results.json files (T-012, T-017).
 
 Both scripts run as subprocesses with the fixture path as argument. The gate reads docs/requirements.json relative
 to the working directory, so every run uses the repository root as cwd. Fixtures live under tmp_path; the real
@@ -72,17 +72,17 @@ def _summary(path: Path) -> subprocess.CompletedProcess[str]:
     return _run("summarise_results.py", path)
 
 
-# ---- AC3: verdicts and exit codes without synthetic records (unchanged behaviour) ----
+# ---- verdicts and exit codes without synthetic records (unchanged behaviour; guards of the DEF-017 change) ----
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_ready(tmp_path: Path) -> None:
     r = _gate(_write(tmp_path, _clean_tests()))
     assert r.returncode == 0, r.stdout
     assert "RECOMMENDATION: READY\n" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_ready_with_risks_uncovered_requirement(tmp_path: Path) -> None:
     tests = _clean_tests()
     tests[0]["trace"] = ""
@@ -92,7 +92,7 @@ def test_gate_ready_with_risks_uncovered_requirement(tmp_path: Path) -> None:
     assert "requirements without a passing test" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_ready_with_risks_skip_ratio(tmp_path: Path) -> None:
     tests = [*_clean_tests(), _rec("tests/a.py::test_c[chromium]", "skipped")]
     r = _gate(_write(tmp_path, tests))
@@ -101,7 +101,7 @@ def test_gate_ready_with_risks_skip_ratio(tmp_path: Path) -> None:
     assert "skip ratio 1/3" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_not_ready_on_failure(tmp_path: Path) -> None:
     r = _gate(_write(tmp_path, [*_clean_tests(), _rec("tests/a.py::test_f[chromium]", "failed")], exitstatus=1))
     assert r.returncode == 1, r.stdout
@@ -109,7 +109,7 @@ def test_gate_not_ready_on_failure(tmp_path: Path) -> None:
     assert "failure: tests/a.py::test_f[chromium]" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_not_ready_names_critical_failure(tmp_path: Path) -> None:
     crit = _rec("tests/a.py::test_f[chromium]", "error", markers="critical")
     r = _gate(_write(tmp_path, [*_clean_tests(), crit], exitstatus=1))
@@ -117,11 +117,28 @@ def test_gate_not_ready_names_critical_failure(tmp_path: Path) -> None:
     assert "CRITICAL failure: tests/a.py::test_f[chromium]" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_gate_insufficient_when_no_file(tmp_path: Path) -> None:
     r = _gate(tmp_path / "missing.json")
     assert r.returncode == 3
     assert "INSUFFICIENT EVIDENCE: no execution records found" in r.stdout
+
+
+@pytest.mark.defect("DEF-017")
+def test_gate_insufficient_when_too_few_executed(tmp_path: Path) -> None:
+    r = _gate(_write(tmp_path, _clean_tests()), GATE_MIN_EXECUTED="5")
+    assert r.returncode == 3, r.stdout
+    assert "only 2 tests executed (< 5)" in r.stdout
+
+
+@pytest.mark.defect("DEF-017")
+def test_gate_insufficient_when_required_browser_missing(tmp_path: Path) -> None:
+    r = _gate(_write(tmp_path, _clean_tests()), GATE_REQUIRED_BROWSERS="chromium,firefox")
+    assert r.returncode == 3, r.stdout
+    assert "required browsers not executed: ['firefox']" in r.stdout
+
+
+# ---- DEF-010 triggers: runs without test bodies and real incomplete tests ----
 
 
 @pytest.mark.defect("DEF-010")
@@ -141,21 +158,7 @@ def test_gate_insufficient_on_incomplete_real_test(tmp_path: Path) -> None:
     assert "tests/a.py::test_i[chromium]" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
-def test_gate_insufficient_when_too_few_executed(tmp_path: Path) -> None:
-    r = _gate(_write(tmp_path, _clean_tests()), GATE_MIN_EXECUTED="5")
-    assert r.returncode == 3, r.stdout
-    assert "only 2 tests executed (< 5)" in r.stdout
-
-
-@pytest.mark.defect("DEF-010")
-def test_gate_insufficient_when_required_browser_missing(tmp_path: Path) -> None:
-    r = _gate(_write(tmp_path, _clean_tests()), GATE_REQUIRED_BROWSERS="chromium,firefox")
-    assert r.returncode == 3, r.stdout
-    assert "required browsers not executed: ['firefox']" in r.stdout
-
-
-# ---- AC1: the gate names synthetic evidence-integrity records ----
+# ---- the gate names synthetic evidence-integrity records ----
 
 
 @pytest.mark.req("REQ-NFR-SEC-05")
@@ -231,17 +234,78 @@ def test_gate_explicit_false_synthetic_is_a_real_test(tmp_path: Path) -> None:
     assert "evidence-integrity" not in r.stdout
 
 
-# ---- AC2: the summary ----
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_gate_synthetic_false_with_integrity_name_is_a_real_failure(tmp_path: Path) -> None:
+    real = _rec(f"{PREFIX}looks-synthetic[chromium]", "failed", synthetic=False)
+    r = _gate(_write(tmp_path, [*_clean_tests(), real], exitstatus=1))
+    assert r.returncode == 1, r.stdout
+    assert "NOT READY" in r.stdout
+    assert f"failure: {PREFIX}looks-synthetic[chromium]" in r.stdout
+    assert "evidence-integrity" not in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_gate_synthetic_record_without_message(tmp_path: Path) -> None:
+    rec = _synthetic(SCRUB, "x")
+    del rec["message"]
+    r = _gate(_write(tmp_path, [*_clean_tests(), rec]))
+    assert r.returncode == 3, r.stdout
+    assert f" - {SCRUB}: (no message)\n" in r.stdout
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize(("status", "label"), [(2, "interrupted"), (3, "internal error"), (4, "usage error")])
+def test_gate_exit_status_with_synthetic_records_lists_both(tmp_path: Path, status: int, label: str) -> None:
+    tests = [*_clean_tests(), _synthetic(HANDOVER, HANDOVER_MSG)]
+    r = _gate(_write(tmp_path, tests, exitstatus=status))
+    assert r.returncode == 3, r.stdout
+    assert f"pytest run ended with exit status {status} ({label})" in r.stdout
+    assert f"{HANDOVER}: {HANDOVER_MSG}" in r.stdout
+    assert "never reached the call phase" not in r.stdout
+
+
+# ---- Markdown safety of record names and messages ----
+
+NASTY = "bad | pipe\nsecond `tick` line\r\n\tthird"
+NASTY_ONE_LINE = "bad \\| pipe second \\`tick\\` line third"
+NASTY_NAME = f"{PREFIX}n|a\nme"
+NASTY_NAME_ONE_LINE = f"{PREFIX}n\\|a me"
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_summary_record_text_is_one_markdown_safe_line(tmp_path: Path) -> None:
+    r = _summary(_write(tmp_path, [*_clean_tests(), _synthetic(NASTY_NAME, NASTY)]))
+    lines = r.stdout.splitlines()
+    heading = lines.index("## EVIDENCE INTEGRITY: this run is not clean evidence")
+    # intro line plus exactly one bullet: nothing was split onto extra lines
+    assert len(lines[heading + 1 :]) == 2
+    assert lines[-1] == f"- {NASTY_NAME_ONE_LINE}: {NASTY_ONE_LINE}"
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_gate_record_text_is_one_markdown_safe_line(tmp_path: Path) -> None:
+    r = _gate(_write(tmp_path, [*_clean_tests(), _synthetic(NASTY_NAME, NASTY)]))
+    assert r.returncode == 3, r.stdout
+    lines = [line for line in r.stdout.splitlines() if line.startswith(f" - {PREFIX}")]
+    assert lines == [f" - {NASTY_NAME_ONE_LINE}: {NASTY_ONE_LINE}"]
+
+
+# ---- the summary ----
+
+
+@pytest.mark.defect("DEF-017")
 def test_summary_no_file_says_no_tests_run(tmp_path: Path) -> None:
     r = _summary(tmp_path / "missing.json")
     assert r.returncode == 2
     assert "NO TESTS HAVE BEEN RUN" in r.stdout
 
 
-@pytest.mark.defect("DEF-010")
+@pytest.mark.defect("DEF-017")
 def test_summary_counts_clean_run_without_integrity_section(tmp_path: Path) -> None:
     tests = [
         *_clean_tests(),
@@ -252,11 +316,12 @@ def test_summary_counts_clean_run_without_integrity_section(tmp_path: Path) -> N
     assert r.returncode == 0, r.stderr
     assert "Executed: 4  passed: 2  failed: 1  error: 0  skipped: 1  xfailed: 0" in r.stdout
     assert "Total duration (sum of test time): 6.0s" in r.stdout
-    assert "chromium" in r.stdout
+    assert "  chromium    failed=1  passed=2  skipped=1\n" in r.stdout
     assert "FAILED: tests/a.py::test_f[chromium]" in r.stdout
     assert "EVIDENCE INTEGRITY" not in r.stdout
 
 
+@pytest.mark.defect("DEF-017")
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
 def test_summary_excludes_synthetic_records_and_lists_them(tmp_path: Path) -> None:
@@ -276,6 +341,7 @@ def test_summary_excludes_synthetic_records_and_lists_them(tmp_path: Path) -> No
         assert f"- {name}: {message}" in section
 
 
+@pytest.mark.defect("DEF-017")
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
 def test_summary_run_with_only_integrity_records_reports_zero_executed(tmp_path: Path) -> None:
@@ -285,6 +351,7 @@ def test_summary_run_with_only_integrity_records_reports_zero_executed(tmp_path:
     assert f"- {HANDOVER}: {HANDOVER_MSG}" in r.stdout
 
 
+@pytest.mark.defect("DEF-017")
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
 def test_summary_falls_back_to_prefix_when_synthetic_field_missing(tmp_path: Path) -> None:
@@ -292,3 +359,37 @@ def test_summary_falls_back_to_prefix_when_synthetic_field_missing(tmp_path: Pat
     r = _summary(_write(tmp_path, [*_clean_tests(), legacy]))
     assert "Executed: 2  " in r.stdout
     assert f"- {SCRUB}: {SCRUB_MSG}" in r.stdout
+
+
+@pytest.mark.defect("DEF-017")
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_summary_synthetic_record_without_message(tmp_path: Path) -> None:
+    rec = _synthetic(SCRUB, "x")
+    del rec["message"]
+    r = _summary(_write(tmp_path, [*_clean_tests(), rec]))
+    assert "Executed: 2  " in r.stdout
+    assert f"- {SCRUB}: (no message)\n" in r.stdout
+
+
+@pytest.mark.defect("DEF-017")
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_summary_synthetic_false_with_integrity_name_is_a_real_test(tmp_path: Path) -> None:
+    real = _rec(f"{PREFIX}looks-synthetic[chromium]", "failed", synthetic=False)
+    r = _summary(_write(tmp_path, [*_clean_tests(), real], exitstatus=1))
+    assert "Executed: 3  passed: 2  failed: 1" in r.stdout
+    assert f"FAILED: {PREFIX}looks-synthetic[chromium]" in r.stdout
+    assert "EVIDENCE INTEGRITY" not in r.stdout
+
+
+@pytest.mark.defect("DEF-017")
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.parametrize("status", [2, 3, 4])
+def test_summary_exit_status_with_synthetic_records_still_excludes_them(tmp_path: Path, status: int) -> None:
+    tests = [*_clean_tests(), _synthetic(HANDOVER, HANDOVER_MSG)]
+    r = _summary(_write(tmp_path, tests, exitstatus=status))
+    assert r.returncode == 0, r.stderr
+    assert "Executed: 2  passed: 2" in r.stdout
+    assert f"- {HANDOVER}: {HANDOVER_MSG}" in r.stdout
