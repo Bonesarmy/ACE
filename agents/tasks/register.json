@@ -1010,13 +1010,15 @@
         "workflow changes are validated (actionlint or equivalent) and exercised on a branch run or with act; evidence cites real run URLs/logs or states not executed"
       ],
       "priority": "P1",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
         ".github/workflows/scheduled-regression.yml"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-014-cicd-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T14:55:28+00:00",
@@ -1029,6 +1031,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-29T04:51:47+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cicd-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T05:08:17+00:00",
+          "status": "REVIEW",
+          "by": "cicd-engineer",
+          "note": "handoff agents/handoffs/T-014-cicd-engineer.json"
         }
       ]
     },
