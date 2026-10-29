@@ -1,9 +1,10 @@
 name: Visual baseline candidates
 # Manually triggered. Captures screenshots on the CI image (ubuntu-latest) so they can be
 # reviewed by a human and committed to tests/visual/baselines-ci. Never auto-approves.
-# DEMO APP ONLY: this workflow must not reference repository/organisation variables or
-# repository secrets in its env, and the first step refuses to run if BASE_URL or any
-# STANDARD_* / ADMIN_* credential variable is present in the environment.
+# DEMO APP ONLY: this workflow must not read any repository, organisation or deployment
+# configuration or credential values, and its first step refuses to run if BASE_URL or any
+# STANDARD_* / ADMIN_* variable is present in the runner process environment.
+# The quality job of the main, pr and scheduled workflows checks this file as plain text.
 on:
   workflow_dispatch:
 permissions:
