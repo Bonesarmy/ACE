@@ -311,6 +311,7 @@ def test_sigterm_handler_installed_only_over_default_and_restored(inner_project:
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-018")
 def test_sigterm_serial_run_is_scrubbed(inner_project: Path) -> None:
     """Serial: the running test SIGTERMs its own (controller) process after obtaining a token."""
     _setup(inner_project, ECHO_TESTS, SIGNAL_CONFTEST)
@@ -325,6 +326,7 @@ def test_sigterm_serial_run_is_scrubbed(inner_project: Path) -> None:
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-018")
 @pytest.mark.parametrize("workers", ["2", "4"])
 def test_sigterm_to_xdist_controller_is_scrubbed(inner_project: Path, workers: str) -> None:
     """-n 2 / -n 4: the controller SIGTERMs itself once every echo test has reported (CI cancel)."""
@@ -353,6 +355,7 @@ def test_interrupt_with_unprocessed_worker_events_removes_allure(inner_project: 
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-018")
 def test_sigterm_to_process_group_is_scrubbed(inner_project: Path) -> None:
     """-n 2: SIGTERM to the whole process group (controller and workers at once)."""
     _setup(inner_project, ECHO_TESTS, SIGNAL_CONFTEST)
@@ -362,6 +365,7 @@ def test_sigterm_to_process_group_is_scrubbed(inner_project: Path) -> None:
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-018")
 def test_sigterm_to_worker_is_orderly(inner_project: Path) -> None:
     """-n 1: the worker SIGTERMs itself mid-test; it must end like Ctrl-C (hand-over sent), not crash."""
     _setup(inner_project, ECHO_TESTS, SIGNAL_CONFTEST)
@@ -372,6 +376,7 @@ def test_sigterm_to_worker_is_orderly(inner_project: Path) -> None:
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-018")
 def test_sigterm_during_session_end_does_not_abort_scrub(inner_project: Path) -> None:
     """SIGTERM while the session is ending (CI: 7.5 s after SIGINT) is deferred: the scrub completes."""
     _setup(inner_project, ECHO_TESTS, SIGNAL_CONFTEST)

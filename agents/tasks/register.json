@@ -1550,13 +1550,15 @@
         "pytest --collect-only lists every cited ID; affected test files pass with -n 4; make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "tests/regression/test_gate_reporting.py",
         "tests/security/test_signal_safety.py",
         "docs/defect-register.md"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-022-qa-architect.json"
+      ],
       "history": [
         {
           "at": "2026-10-29T14:54:58+00:00",
@@ -1569,6 +1571,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-29T22:47:14+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T22:53:15+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-022-qa-architect.json"
         }
       ]
     }
