@@ -36,6 +36,11 @@ def is_synthetic(t: dict[str, Any]) -> bool:
     return str(t.get("test", "")).startswith(INTEGRITY_PREFIX)
 
 
+def one_line(value: object) -> str:
+    """One safe line for Markdown or plain text: collapse whitespace, escape `|` and backticks."""
+    return " ".join(str(value).split()).replace("|", "\\|").replace("`", "\\`")
+
+
 synthetic = [t for t in data["tests"] if is_synthetic(t)]
 tests = [t for t in data["tests"] if not is_synthetic(t)]
 exitstatus = data.get("meta", {}).get("exitstatus")
@@ -83,7 +88,7 @@ else:
 if synthetic:
     verdict = "INSUFFICIENT EVIDENCE"
     reasons.append(f"{len(synthetic)} evidence-integrity record(s): this run is not clean evidence")
-    reasons += [f"{t['test']}: {t.get('message', '(no message)')}" for t in synthetic]
+    reasons += [f"{one_line(t['test'])}: {one_line(t.get('message', '(no message)'))}" for t in synthetic]
 print(f"QUALITY GATE RECOMMENDATION: {verdict}")
 for r in reasons:
     print(f" - {r}")
