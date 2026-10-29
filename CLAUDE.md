@@ -3,7 +3,7 @@
 - Every task needs a register entry. Every REVIEW needs a handoff JSON that validates against `agents/contracts/handoff.schema.json`.
 - A task declares its `files`. Two open tasks may not hold overlapping files (the lock is enforced).
 - Tests must:
-  - carry `req`/`risk` markers (collection fails otherwise)
+  - carry at least one `req`, `risk` or `defect` marker (collection fails otherwise); product-facing tests carry `req` and `risk`, framework regression tests may carry `defect` only
   - not use `time.sleep` or `wait_for_timeout`
   - use web-first `expect` assertions
   - prefer role, label or test-id locators
