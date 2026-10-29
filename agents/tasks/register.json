@@ -1010,7 +1010,7 @@
         "workflow changes are validated with actionlint (exit 0) and every guard/debug/summary/gate/Allure/fail block is dry-run against real test-results trees by permitted means only (by the implementer, or independently by the reviewer/Test Lead on the main checkout); evidence obtained by working around a refused command is inadmissible; the handoff states 'Not executed in CI' and contains the amended human verification procedure (cancel during pytest confirmed in the log, throwaway STANDARD_PASSWORD secret grep of artifacts and job log, mandatory step-timeout run, cancel-in-progress superseded run)"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1056,6 +1056,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-014-cicd-engineer-r2.json"
+        },
+        {
+          "at": "2026-10-29T14:54:56+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Round 2 meets all 7 ACs; reviewer dry-ran every block on 7 real trees on the main checkout (fail-closed). Conduct: compliant, the round-1 breaches were corrected in the handoff. F1 (pytest.toml/.pytest.toml/.pytest.ini not scanned, confirmed: the ls-files list names only pytest.ini, pyproject.toml, setup.cfg, tox.ini, conftest.py) and F2 (find -H) go to T-021, which is a precondition for lifting the CI hold. F3 (procedure grep 'Bearer [^[]') is corrected in T-021's procedure."
+        },
+        {
+          "at": "2026-10-29T14:54:56+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -1195,7 +1207,7 @@
         "tests fail on b13cf95 where behaviour changes, use tmp_path, never touch the real test-results/; make quality passes"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/quality_gate.py",
         "scripts/summarise_results.py",
@@ -1228,6 +1240,18 @@
           "status": "REVIEW",
           "by": "reporting-agent",
           "note": "handoff agents/handoffs/T-017-reporting-agent.json"
+        },
+        {
+          "at": "2026-10-29T14:54:56+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "ACs met (36/36 x3; before-run 2 failed on 6d4fddf). F1 confirmed (test_gate_names_integrity_records_with_message has no defect('DEF-017') although the row cites it) and F2 (no-file tests belong under DEF-010, since they are the outcome of no-body runs) go to T-022. F3 (<, & unescaped) accepted as residual. Write after the refused sed: acceptable, it is the assigned edit tool."
+        },
+        {
+          "at": "2026-10-29T14:54:56+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -1261,7 +1285,7 @@
         "make quality passes; full chromium run left in test-results/results.json"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "framework/fixtures/core.py",
         "tests/security/test_signal_safety.py",
@@ -1294,6 +1318,18 @@
           "status": "REVIEW",
           "by": "security-engineer",
           "note": "handoff agents/handoffs/T-018-security-engineer.json"
+        },
+        {
+          "at": "2026-10-29T14:54:57+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 5 ACs met; reviewer: double SIGINT at +1/3/5/6 s with 0 leaks (b13cf95 leaked), no T-013 regression, handler safety confirmed, 28/28 x3."
+        },
+        {
+          "at": "2026-10-29T14:54:57+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -1324,7 +1360,7 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "docs/defect-register.md"
       ],
@@ -1355,6 +1391,18 @@
           "status": "REVIEW",
           "by": "defect-analyst",
           "note": "handoff agents/handoffs/T-019-defect-analyst.json"
+        },
+        {
+          "at": "2026-10-29T14:54:57+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "ACs met; all facts verified by reviewer. F4 (DEF-016 says -15, DEF-018 says 143 for the same death), F5 (stale 'marker to be added' notes; DEF-018 tests unmarked) and F6 (T-009 note wording) go to T-022."
+        },
+        {
+          "at": "2026-10-29T14:54:57+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -1379,7 +1427,7 @@
         "actionlint exits 0; dry runs by permitted means only; evidence states 'not executed in CI'"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/visual-baselines.yml"
       ],
@@ -1410,6 +1458,105 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-020-cicd-engineer.json"
+        },
+        {
+          "at": "2026-10-29T14:54:57+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "ACs met; reviewer guard dry run passed when unset and failed when set or set-but-empty; actionlint 0. A static check that the guard stays in place is folded into T-021."
+        },
+        {
+          "at": "2026-10-29T14:54:58+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
+        }
+      ]
+    },
+    {
+      "id": "T-021",
+      "objective": "CI debug-scan and guard follow-up: scan pytest.toml, .pytest.toml and .pytest.ini (all pytest 9 config sources), use find -H for a symlinked test-results, add a static check that visual-baselines.yml keeps its demo-only guard, and publish the corrected human verification procedure (T-014 r2 F1-F3, T-020 suggestion)",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-014-cicd-engineer.json",
+        "agents/handoffs/T-020-cicd-engineer.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        ".github/workflows/visual-baselines.yml",
+        "agents/handoffs/T-021-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "the static debug check covers pytest.toml, .pytest.toml and .pytest.ini besides the existing sources, with no false positive on HEAD",
+        "the guard's debug-log search follows a symlinked test-results/ or reports/ (find -H or equivalent) and still fails closed",
+        "the quality job fails if visual-baselines.yml loses its BASE_URL/credential guard or gains vars/secrets references",
+        "the handoff's human procedure uses grep -E 'Bearer [^[]' (not 'Bearer ') and otherwise matches T-014's amended procedure",
+        "actionlint exits 0; dry runs by permitted means only (independent verification by reviewer/Test Lead); 'Not executed in CI' stated"
+      ],
+      "priority": "P1",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        ".github/workflows/visual-baselines.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-29T14:54:58+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-022",
+      "objective": "Traceability tidy-up: defect markers and register wording after T-017/T-018/T-019 (T-017 F1-F2, T-019 F4-F6)",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-017-reporting-agent.json",
+        "agents/handoffs/T-019-defect-analyst.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "tests/regression/test_gate_reporting.py",
+        "tests/security/test_signal_safety.py",
+        "docs/defect-register.md",
+        "agents/handoffs/T-022-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "test_gate_names_integrity_records_with_message carries defect('DEF-017'); the no-file gate and summary tests carry defect('DEF-010') (they may also keep DEF-017)",
+        "the SIGTERM regression tests cited in DEF-018 carry defect('DEF-018'); no test renamed or removed; markers only, no behaviour change",
+        "DEF-016 and DEF-018 state that exit -15 (signal) and 143 (shell) are the same SIGTERM death; stale 'marker to be added by T-017/T-018' notes are removed; DEF-018's found-by text matches the T-009 approval note exactly",
+        "pytest --collect-only lists every cited ID; affected test files pass with -n 4; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/regression/test_gate_reporting.py",
+        "tests/security/test_signal_safety.py",
+        "docs/defect-register.md"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-29T14:54:58+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
