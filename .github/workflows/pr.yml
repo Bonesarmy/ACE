@@ -16,7 +16,8 @@ jobs:
         run: |
           # The pytest debug log records unmasked xdist worker reports (README: secret masking) and is never
           # scrubbed, so nothing pytest reads may ask for it. Scanned: every workflow, plus the pytest configuration
-          # sources tracked in git (pytest.ini, pyproject.toml, setup.cfg, tox.ini, every conftest.py).
+          # sources tracked in git (pytest.toml, .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, setup.cfg,
+          # tox.ini: every config source pytest 9 reads at the repository root; and every conftest.py).
           # Patterns (POSIX ERE; each holds a bracket expression, so this step never matches its own text):
           #   -[-]debug                     the double-dash debug option, bare or with a value ("=file" or " file"),
           #                                 on any line: addopts, PYTEST_ADDOPTS values, tox commands/setenv,
@@ -27,7 +28,7 @@ jobs:
           #                                 setenv; there is no legitimate use in those files.
           # grep exit 1 = no match; exit 0 (match) or 2 (read error) fails the step: fail closed.
           set -euo pipefail
-          list=$(git ls-files -- pytest.ini pyproject.toml setup.cfg tox.ini conftest.py '*/conftest.py')
+          list=$(git ls-files -- pytest.toml .pytest.toml pytest.ini .pytest.ini pyproject.toml setup.cfg tox.ini conftest.py '*/conftest.py')
           cfg=()
           if [ -n "$list" ]; then mapfile -t cfg <<< "$list"; fi
           echo "pytest configuration sources scanned: ${cfg[*]:-none}"
@@ -43,6 +44,58 @@ jobs:
             exit 1
           fi
           echo "no pytest debug mode requested in the workflows or the pytest configuration sources"
+      - name: visual-baselines.yml stays demo-only
+        shell: bash
+        run: |
+          # visual-baselines.yml is manually triggered and must stay demo-app only. This step fails the job when its
+          # refusal step is removed, commented out or moved after pytest, or when the file gains a vars or secrets
+          # reference. It is a static text check: it catches deletion, comment-out and reordering, not every way of
+          # neutering the step (a runtime dry run of that step is still needed). Code lines = lines that are not comments.
+          #   refusal pattern   the fixed text of the step's grep pattern, on a code line
+          #   error message     the fixed text of the step's ::error:: message, on a code line
+          #   order             the pattern line comes before the first .venv/bin/pytest code line
+          #   continue-on-error must not appear anywhere (it would let the refusal step fail without failing the job)
+          #   context refs      the word vars or secrets (any case; GitHub contexts are case-insensitive) followed by
+          #                     . [ ) or }, in any line including comments. Plain words in prose do not match.
+          # grep exit 1 = no match; for the two "must be absent" checks exit 0 (match) or 2 (read error) fails the step.
+          set -euo pipefail
+          vb=.github/workflows/visual-baselines.yml
+          if [ ! -f "$vb" ] || [ -L "$vb" ]; then
+            echo "::error::$vb is missing or is a symlink"
+            exit 1
+          fi
+          is_num() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+          code=$(grep -vE '^[[:space:]]*#' "$vb" || true)
+          guard_line=$(grep -nF -m1 -e '^(BASE_URL|STANDARD_.*|ADMIN_.*)$' <<< "$code" | cut -d: -f1) || guard_line=""
+          err_line=$(grep -nF -m1 -e '::error::visual-baselines is demo-app only' <<< "$code" | cut -d: -f1) || err_line=""
+          pytest_line=$(grep -nE -m1 -e '\.venv/bin/pytest' <<< "$code" | cut -d: -f1) || pytest_line=""
+          problems=""
+          if ! is_num "$guard_line"; then
+            problems="$problems [the BASE_URL/STANDARD_*/ADMIN_* refusal pattern is missing from the code lines]"
+          fi
+          if ! is_num "$err_line"; then
+            problems="$problems [the demo-app-only error message is missing from the code lines]"
+          fi
+          if ! is_num "$pytest_line"; then
+            problems="$problems [no .venv/bin/pytest code line found]"
+          elif is_num "$guard_line" && [ "$guard_line" -ge "$pytest_line" ]; then
+            problems="$problems [the refusal pattern does not come before the first pytest invocation]"
+          fi
+          rc=0
+          grep -nE -e '^[[:space:]]*continue-on-error:' "$vb" || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            problems="$problems [continue-on-error is present or the file could not be read (grep exit $rc)]"
+          fi
+          rc=0
+          grep -niE -e '(^|[^[:alnum:]_])(vars|secrets)[[:space:]]*(\.|\[|\)|[}])' "$vb" || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            problems="$problems [a vars or secrets reference is present (lines above) or the file could not be read (grep exit $rc)]"
+          fi
+          if [ -n "$problems" ]; then
+            echo "::error::visual-baselines.yml is no longer demo-only:$problems"
+            exit 1
+          fi
+          echo "visual-baselines.yml: refusal step present before pytest, no vars or secrets reference, no continue-on-error"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -149,13 +202,21 @@ jobs:
           fi
           # Log files are never scrubbed. Withhold on pytestdebug*.log anywhere in the workspace and on any *.log
           # under test-results/ or reports/ (a custom debug-log name, a log_file target, anything else).
+          # find does not follow symbolic links by default, so a symlinked test-results/ or reports/ (or a symlink
+          # inside them) would hide its logs from the searches. A symlinked test-results/ or reports/ is therefore
+          # itself a reason to withhold (the strict option: its target is never vouched for), and the *.log search
+          # below uses find -L so that logs behind a symlink are still listed and deleted. find -L also fails on a
+          # symlink loop; that error is a "could not search" reason, so it fails closed too.
           debug_logs=$(find . -path ./.venv -prune -o -path ./.git -prune -o -name 'pytestdebug*.log' -print)
           if [ $? -ne 0 ]; then
             reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
           fi
           for d in test-results reports; do
+            if [ -L "$d" ]; then
+              reasons="${reasons:+$reasons; }$d/ is a symbolic link (its target is not trusted)"
+            fi
             if [ -e "$d" ] || [ -L "$d" ]; then
-              found_logs=$(find "$d" -name '*.log' -print)
+              found_logs=$(find -L "$d" -name '*.log' -print)
               if [ $? -ne 0 ]; then
                 reasons="${reasons:+$reasons; }could not search $d/ for log files"
               fi
