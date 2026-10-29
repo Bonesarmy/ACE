@@ -11,17 +11,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: No pytest debug mode in workflows
+      - name: No pytest debug mode in workflows or pytest configuration
         shell: bash
         run: |
           # The pytest debug log records unmasked xdist worker reports (README: secret masking) and is never
-          # scrubbed, so no workflow may request it: neither the debug flag (any line) nor a PYTEST_DEBUG key.
-          # The bracket in the pattern keeps this line from matching itself.
-          if grep -nE -e '-[-]debug' -e 'PYTEST_DEBUG[[:space:]]*:' .github/workflows/*.yml; then
-            echo "::error::a workflow requests pytest debug mode (lines above); remove it"
+          # scrubbed, so nothing pytest reads may ask for it. Scanned: every workflow, plus the pytest configuration
+          # sources tracked in git (pytest.ini, pyproject.toml, setup.cfg, tox.ini, every conftest.py).
+          # Patterns (POSIX ERE; each holds a bracket expression, so this step never matches its own text):
+          #   -[-]debug                     the double-dash debug option, bare or with a value ("=file" or " file"),
+          #                                 on any line: addopts, PYTEST_ADDOPTS values, tox commands/setenv,
+          #                                 sys.argv or args edits in a conftest.py, continuation lines. pytest
+          #                                 rejects abbreviated long options, so there is no shorter spelling.
+          #   PYTEST_DEBUG[[:space:]]*[:=]  (workflows) an env key or a shell VAR=value assignment of it.
+          #   PYTEST[_]DEBUG                (configuration sources) any mention at all, e.g. os.environ or tox
+          #                                 setenv; there is no legitimate use in those files.
+          # grep exit 1 = no match; exit 0 (match) or 2 (read error) fails the step: fail closed.
+          set -euo pipefail
+          list=$(git ls-files -- pytest.ini pyproject.toml setup.cfg tox.ini conftest.py '*/conftest.py')
+          cfg=()
+          if [ -n "$list" ]; then mapfile -t cfg <<< "$list"; fi
+          echo "pytest configuration sources scanned: ${cfg[*]:-none}"
+          rc_wf=0
+          grep -nE -e '-[-]debug' -e 'PYTEST_DEBUG[[:space:]]*[:=]' .github/workflows/*.yml || rc_wf=$?
+          rc_cfg=1
+          if [ "${#cfg[@]}" -gt 0 ]; then
+            rc_cfg=0
+            grep -nE -e '-[-]debug' -e 'PYTEST[_]DEBUG' -- "${cfg[@]}" || rc_cfg=$?
+          fi
+          if [ "$rc_wf" -ne 1 ] || [ "$rc_cfg" -ne 1 ]; then
+            echo "::error::pytest debug mode requested (lines above) or a file could not be read (grep exit $rc_wf/$rc_cfg)"
             exit 1
           fi
-          echo "no pytest debug mode requested in .github/workflows/*.yml"
+          echo "no pytest debug mode requested in the workflows or the pytest configuration sources"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -126,15 +147,27 @@ jobs:
           else
             reasons="no Python interpreter to read test-results/scrub-complete.json"
           fi
+          # Log files are never scrubbed. Withhold on pytestdebug*.log anywhere in the workspace and on any *.log
+          # under test-results/ or reports/ (a custom debug-log name, a log_file target, anything else).
           debug_logs=$(find . -path ./.venv -prune -o -path ./.git -prune -o -name 'pytestdebug*.log' -print)
           if [ $? -ne 0 ]; then
             reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
           fi
+          for d in test-results reports; do
+            if [ -e "$d" ] || [ -L "$d" ]; then
+              found_logs=$(find "$d" -name '*.log' -print)
+              if [ $? -ne 0 ]; then
+                reasons="${reasons:+$reasons; }could not search $d/ for log files"
+              fi
+              if [ -n "$found_logs" ]; then debug_logs="${debug_logs:+$debug_logs$'\n'}$found_logs"; fi
+            fi
+          done
+          debug_logs=$(printf '%s\n' "$debug_logs" | sed -e 's#^\./##' -e '/^$/d' | sort -u)
           if [ -n "$debug_logs" ]; then
-            reasons="${reasons:+$reasons; }pytest debug log present (not scrubbed): ${debug_logs//$'\n'/ }"
+            reasons="${reasons:+$reasons; }log file(s) present (never scrubbed): ${debug_logs//$'\n'/ }"
           fi
           if [ -z "$reasons" ]; then
-            echo "artifact guard: scrub-complete marker valid, no debug log: artifacts may be uploaded"
+            echo "artifact guard: scrub-complete marker valid, no log files: artifacts may be uploaded"
             echo "artifacts_ok=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
