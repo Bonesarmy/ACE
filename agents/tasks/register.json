@@ -1503,7 +1503,7 @@
         "actionlint exits 0; dry runs by permitted means only (independent verification by reviewer/Test Lead); 'Not executed in CI' stated"
       ],
       "priority": "P1",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1515,6 +1515,12 @@
         {
           "at": "2026-10-29T14:54:58+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T22:44:57+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -1544,7 +1550,7 @@
         "pytest --collect-only lists every cited ID; affected test files pass with -n 4; make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "tests/regression/test_gate_reporting.py",
         "tests/security/test_signal_safety.py",
@@ -1555,6 +1561,12 @@
         {
           "at": "2026-10-29T14:54:58+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T22:44:58+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
