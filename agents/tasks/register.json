@@ -1188,7 +1188,7 @@
         "tests fail on b13cf95 where behaviour changes, use tmp_path, never touch the real test-results/; make quality passes"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "scripts/quality_gate.py",
         "scripts/summarise_results.py",
@@ -1199,6 +1199,12 @@
         {
           "at": "2026-10-28T16:26:47+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:08:08+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -1234,7 +1240,7 @@
         "make quality passes; full chromium run left in test-results/results.json"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "framework/fixtures/core.py",
         "tests/security/test_signal_safety.py",
@@ -1245,6 +1251,12 @@
         {
           "at": "2026-10-28T16:26:48+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:08:09+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -1277,7 +1289,7 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "docs/defect-register.md"
       ],
@@ -1286,6 +1298,12 @@
         {
           "at": "2026-10-29T05:17:03+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:08:09+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -1312,7 +1330,7 @@
         "actionlint exits 0; dry runs by permitted means only; evidence states 'not executed in CI'"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/visual-baselines.yml"
       ],
@@ -1321,6 +1339,12 @@
         {
           "at": "2026-10-29T05:17:03+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:08:09+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
