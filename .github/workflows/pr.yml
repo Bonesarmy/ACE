@@ -11,6 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No pytest debug mode in workflows
+        shell: bash
+        run: |
+          # The pytest debug log records unmasked xdist worker reports (README: secret masking) and is never
+          # scrubbed, so no workflow may request it: neither the debug flag (any line) nor a PYTEST_DEBUG key.
+          # The bracket in the pattern keeps this line from matching itself.
+          if grep -nE -e '-[-]debug' -e 'PYTEST_DEBUG[[:space:]]*:' .github/workflows/*.yml; then
+            echo "::error::a workflow requests pytest debug mode (lines above); remove it"
+            exit 1
+          fi
+          echo "no pytest debug mode requested in .github/workflows/*.yml"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -47,32 +58,157 @@ jobs:
           .venv/bin/pip install -r requirements.lock
       - name: Install Playwright browsers
         run: .venv/bin/playwright install --with-deps chromium
+      - name: Refuse pytest debug mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The debug log holds unmasked worker reports and is not scrubbed: never allowed where artifacts exist.
+          if [ "${PYTEST_DEBUG+set}" = set ]; then
+            echo "::error::PYTEST_DEBUG is set: refusing to run the tests (the pytest debug log is not scrubbed)"
+            exit 1
+          fi
+          case " ${PYTEST_ADDOPTS:-} " in
+            *--[d]ebug*)
+              echo "::error::PYTEST_ADDOPTS enables the pytest debug log: refusing to run the tests (it is not scrubbed)"
+              exit 1
+              ;;
+          esac
+          echo "debug guard: PYTEST_DEBUG unset and PYTEST_ADDOPTS without the debug flag"
       - name: Smoke + API (parallel)
-        run: .venv/bin/pytest -m "smoke or api" -n 2 --alluredir=test-results/allure-results
+        # 6 minutes below the job timeout: the runner interrupts pytest (session-end scrubbing, scrub marker)
+        # and the always() steps below still run before the job itself is cancelled.
+        timeout-minutes: 14
+        # exec: pytest is the step process itself, so the runner's interrupt signal reaches the controller.
+        run: exec .venv/bin/pytest -m "smoke or api" -n 2 --alluredir=test-results/allure-results
       - name: Summary
         if: always()
-        run: .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Informational only (exit 0): the quality gate below decides the job result.
+          rc=0
+          .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "summarise_results.py exited $rc: no results summary for this run" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Quality gate
-        run: .venv/bin/python scripts/quality_gate.py
-      - uses: actions/setup-java@v4
         if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The gate output (verdict, reasons, EVIDENCE-INTEGRITY records) goes to the job summary;
+          # the gate's own exit code still decides the job result.
+          echo "## Quality gate" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          rc=0
+          .venv/bin/python scripts/quality_gate.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Artifact guard (scrub-complete marker)
+        id: guard
+        if: always()
+        shell: bash
+        run: |
+          # Fails closed. artifacts_ok=true is written only at the end, when every check passed; the upload
+          # steps compare against 'true', so a guard that dies early also withholds. No `set -e` on purpose:
+          # an error inside a check must lead to "withheld" and the deletion below, not to an early exit.
+          set +eu
+          set -o pipefail
+          reasons=""
+          if [ ! -f test-results/scrub-complete.json ] || [ -L test-results/scrub-complete.json ]; then
+            reasons="scrub-complete marker test-results/scrub-complete.json is missing"
+          elif [ -x .venv/bin/python ]; then
+            .venv/bin/python -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("scrub_complete") is True else 1)' test-results/scrub-complete.json \
+              || reasons="test-results/scrub-complete.json is not JSON with \"scrub_complete\": true"
+          elif command -v python3 >/dev/null 2>&1; then
+            python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("scrub_complete") is True else 1)' test-results/scrub-complete.json \
+              || reasons="test-results/scrub-complete.json is not JSON with \"scrub_complete\": true"
+          else
+            reasons="no Python interpreter to read test-results/scrub-complete.json"
+          fi
+          debug_logs=$(find . -path ./.venv -prune -o -path ./.git -prune -o -name 'pytestdebug*.log' -print)
+          if [ $? -ne 0 ]; then
+            reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
+          fi
+          if [ -n "$debug_logs" ]; then
+            reasons="${reasons:+$reasons; }pytest debug log present (not scrubbed): ${debug_logs//$'\n'/ }"
+          fi
+          if [ -z "$reasons" ]; then
+            echo "artifact guard: scrub-complete marker valid, no debug log: artifacts may be uploaded"
+            echo "artifacts_ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::artifacts withheld: scrub incomplete: $reasons"
+          deleted=""
+          while IFS= read -r p; do
+            if [ -n "$p" ]; then rm -f -- "$p" && deleted="$deleted $p"; fi
+          done <<< "$debug_logs"
+          if [ -e reports ] || [ -L reports ]; then
+            rm -rf -- reports && deleted="$deleted reports/"
+          fi
+          if [ -d test-results ] && [ ! -L test-results ]; then
+            for p in test-results/* test-results/.[!.]* test-results/..?*; do
+              if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+              if [ "$p" = test-results/results.json ] && [ -f "$p" ] && [ ! -L "$p" ]; then continue; fi
+              rm -rf -- "$p" && deleted="$deleted $p"
+            done
+          elif [ -e test-results ] || [ -L test-results ]; then
+            rm -rf -- test-results && deleted="$deleted test-results"
+          fi
+          left=$(ls -A test-results 2>/dev/null | grep -vx 'results.json')
+          if [ -e reports ] || [ -n "$left" ]; then
+            echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left); uploads stay withheld"
+          fi
+          echo "artifact guard: deleted:${deleted:- nothing}"
+          {
+            echo "## artifacts withheld: scrub incomplete"
+            echo ""
+            echo "Reason: $reasons"
+            echo ""
+            echo "Deleted before any upload:${deleted:- nothing (no such paths)}"
+            if [ -f test-results/results.json ]; then
+              echo "Only test-results/results.json (masked by the pytest controller) is uploaded."
+            else
+              echo "No test-results/results.json: no artifact is uploaded."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "artifacts_ok=false" >> "$GITHUB_OUTPUT"
+          echo "reason=$reasons" >> "$GITHUB_OUTPUT"
+          exit 0
+      - uses: actions/setup-java@v4
+        if: always() && steps.guard.outputs.artifacts_ok == 'true'
         with:
           distribution: temurin
           java-version: "21"
       - name: Build Allure HTML report
+        id: allure
         if: always()
+        shell: bash
+        env:
+          ARTIFACTS_OK: ${{ steps.guard.outputs.artifacts_ok }}
         run: |
+          set -euo pipefail
+          # Never builds from withheld data; a missing or empty results directory is not an error.
+          if [ "${ARTIFACTS_OK:-}" != "true" ]; then
+            echo "no Allure results: artifacts withheld by the artifact guard, no report built" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ ! -d test-results/allure-results ] || [ -z "$(ls -A test-results/allure-results)" ]; then
+            echo "no Allure results: test-results/allure-results is missing or empty, no report built" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           bash scripts/install_allure.sh
           allure generate test-results/allure-results -o reports/allure-report --clean
+          echo "generated=true" >> "$GITHUB_OUTPUT"
       - name: Upload Allure HTML report
-        if: always()
+        if: always() && steps.guard.outputs.artifacts_ok == 'true' && steps.allure.outputs.generated == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: allure-report-${{ github.job }}-${{ matrix.browser || 'chromium' }}
+          name: allure-report-${{ github.job }}-chromium
           path: reports/allure-report/
           retention-days: 14
       - name: Upload reports and evidence
-        if: always()
+        if: always() && steps.guard.outputs.artifacts_ok == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: pr-results
@@ -80,3 +216,19 @@ jobs:
             reports/
             test-results/
           retention-days: 14
+      - name: Upload results.json only (artifacts withheld)
+        if: always() && steps.guard.outputs.artifacts_ok != 'true' && hashFiles('test-results/results.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-results-results-only
+          path: test-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail if artifacts were withheld
+        if: always() && steps.guard.outputs.artifacts_ok != 'true'
+        shell: bash
+        env:
+          GUARD_REASON: ${{ steps.guard.outputs.reason }}
+        run: |
+          echo "::error::artifacts withheld: scrub incomplete (${GUARD_REASON:-the artifact guard did not complete})"
+          exit 1
