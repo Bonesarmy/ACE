@@ -1097,11 +1097,13 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "docs/defect-register.md"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-016-defect-analyst.json"
+      ],
       "history": [
         {
           "at": "2026-10-28T16:26:47+00:00",
@@ -1114,6 +1116,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-29T04:51:48+00:00",
+          "status": "IN_PROGRESS",
+          "by": "defect-analyst",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T04:55:20+00:00",
+          "status": "REVIEW",
+          "by": "defect-analyst",
+          "note": "handoff agents/handoffs/T-016-defect-analyst.json"
         }
       ]
     },
