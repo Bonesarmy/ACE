@@ -1095,7 +1095,7 @@
         "tasks.py validate reports the live register valid; make quality passes"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_task_lock_paths.py",
@@ -1128,6 +1128,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-015-qa-architect.json"
+        },
+        {
+          "at": "2026-10-29T23:38:30+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "All 5 ACs met. The reviewer ran CLI probes from scratch clones (register md5 unchanged on every rejection): every .claude/worktrees spelling and all Unicode, format and control cases are rejected with the code point named; REGISTER is root-anchored (same result from any cwd; my check agrees); worktree mapping is correct; the GIT_DIR decoy is ignored. Before-run on 729159f: 82 failed / 117 passed; 199 pass with -n 4. Live audit: 63 entries, 0 rejected. AC2 is stricter than worded (ASCII-only), which is declared and accepted. The omitted GIT_CONFIG_* and GIT_EXEC_PATH are immaterial and accepted as residual."
+        },
+        {
+          "at": "2026-10-29T23:38:30+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -1523,7 +1535,7 @@
         "actionlint exits 0; dry runs by permitted means only (independent verification by reviewer/Test Lead); 'Not executed in CI' stated"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1570,6 +1582,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-021-cicd-engineer-r2.json"
+        },
+        {
+          "at": "2026-10-29T23:38:30+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Round 2 meets all 5 ACs. The reviewer executed against a copy of the real tree: B1 is fixed (outside sentinels intact; artifacts_ok=false for every symlink case; the normal tree gives true), N1 is fixed, and N2's bounded hardening passes with no false positive. My check: no find -L left. N2a (literal BASE_URL/credential in visual-baselines env), N2b (join(vars), bare vars) and N3 (CR in reason=) go to T-023. None affects the CI hold: visual-baselines is manual and demo-only, and N2a needs a committed literal credential. Procedure: T-021 handoff execution_evidence[8]."
+        },
+        {
+          "at": "2026-10-29T23:38:30+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved. The CI hold now waits only on the human GitHub verification."
         }
       ]
     },
@@ -1642,6 +1666,45 @@
           "status": "COMPLETE",
           "by": "test-lead",
           "note": "Approved; docs/defect-register.md released (T-015 assignable)."
+        }
+      ]
+    },
+    {
+      "id": "T-023",
+      "objective": "visual-baselines/guard residual hardening: flag literal BASE_URL, STANDARD_* or ADMIN_* keys on any code line of visual-baselines.yml outside the refusal step; extend the vars pattern to catch join(vars, ...) and a bare vars at end of line; strip CR as well as LF from the guard's reason= output (T-021 r2 review N2a, N2b, N3)",
+      "requirements": [],
+      "risks": [],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-021-cicd-engineer.json"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-023-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "the quality-job check fails if BASE_URL, STANDARD_* or ADMIN_* appears on a non-comment line of visual-baselines.yml outside the refusal step, with no false positive on HEAD",
+        "join(vars, ...) and a bare vars at end of line fail the check",
+        "the guard writes reason= without raw CR or LF characters",
+        "actionlint exits 0; dry runs by permitted means (independent verification by the reviewer); 'Not executed in CI' stated"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-29T23:38:31+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
