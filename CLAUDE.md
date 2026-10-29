@@ -12,6 +12,7 @@
 - Never fabricate results. Counts come only from `test-results/results.json` produced by a real run.
 - Label demo results as DEMO. Never present them as target coverage.
 - Never commit secrets. Evidence passes through `framework/utils/redact.py`.
+- Never attempt to circumvent a sandbox or permission denial, whether by obfuscating commands, switching interpreters, indirection or any other means. On a denial: stop that approach, use evidence obtainable within your permissions, and disclose the denial and its effect on your evidence in your report or handoff.
 - Visual baselines change only via `scripts/approve_visual.py` after human review.
 - Before handoff, run: `make quality`, then the relevant suite.
 - Release: `scripts/quality_gate.py` gives a recommendation, the Test Lead writes `docs/release-assessment.md`, and a human approves.
