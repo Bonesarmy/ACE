@@ -1503,7 +1503,7 @@
         "actionlint exits 0; dry runs by permitted means only (independent verification by reviewer/Test Lead); 'Not executed in CI' stated"
       ],
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1511,7 +1511,8 @@
         ".github/workflows/visual-baselines.yml"
       ],
       "handoffs": [
-        "agents/handoffs/T-021-cicd-engineer.json"
+        "agents/handoffs/T-021-cicd-engineer.json",
+        "agents/handoffs/T-021-cicd-engineer-r2.json"
       ],
       "history": [
         {
@@ -1543,6 +1544,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Not approved. B1 (blocking, reproduced by the reviewer): 'find -L' in the guard's log search (main.yml:226, scheduled-regression.yml:226, pr.yml:219) feeds 'rm -f' (:245/:245/:238), deleting *.log files outside the workspace through a symlinked test-results/, reports/ or any symlink inside them. Must-fix: (1) never follow symlinks: use find -P; if any symlink exists under test-results/ or reports/, or either is itself a symlink, set artifacts_ok=false without following or deleting through it (remove only the link); then search for logs with -P; the reviewer's tested variant is scratchpad/review9/blocks/proposed.guard.sh. This also covers N1. (2) AC3 hardening (N2, bounded): on non-comment lines of visual-baselines.yml, fail on any 'secrets', 'vars.', 'environment:' or 'continue-on-error'; fail if the guard step has an 'if:' key; reword its header comment so it does not trip the check. This is a tripwire against accidental regressions, not an adversarial control; remaining bypasses are residual. (3) A new handoff that lists the B1 side effect as fixed. Same instance; conduct was clean and B1 was disclosed. Independent dry runs by the reviewer/Test Lead again."
+        },
+        {
+          "at": "2026-10-29T23:21:01+00:00",
+          "status": "REVIEW",
+          "by": "cicd-engineer",
+          "note": "handoff agents/handoffs/T-021-cicd-engineer-r2.json"
         }
       ]
     },
