@@ -1010,7 +1010,7 @@
         "workflow changes are validated (actionlint or equivalent) and exercised on a branch run or with act; evidence cites real run URLs/logs or states not executed"
       ],
       "priority": "P1",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1021,6 +1021,12 @@
         {
           "at": "2026-10-28T14:55:28+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T04:48:51+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
@@ -1091,7 +1097,7 @@
         "make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "docs/defect-register.md"
       ],
@@ -1100,6 +1106,12 @@
         {
           "at": "2026-10-28T16:26:47+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T04:48:51+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
