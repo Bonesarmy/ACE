@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import posixpath
 import subprocess
 import sys
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -24,8 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from agents.contracts.models import OPEN, TRANSITIONS, Handoff, HistoryEntry, Register, Status, Task
 
-REGISTER = Path("agents/tasks/register.json")
 ROOT = Path(__file__).resolve().parents[1]  # repo root for absolute locked paths (symlinks in it resolved)
+REGISTER = ROOT / "agents/tasks/register.json"  # anchored to the checkout holding this script, never to the cwd
 
 
 def load() -> Register:
@@ -49,6 +51,19 @@ def find(reg: Register, tid: str) -> Task:
 
 
 GLOB_CHARS = "*?["
+WORKTREE_DIR = ".claude/worktrees"  # Claude Code worktrees live here; a lock may never be spelled through it
+# Variables that point git at a different repository (set e.g. inside git hooks); never inherit them.
+GIT_REDIRECT_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+    "GIT_CEILING_DIRECTORIES",
+)
 
 
 class LockPathError(ValueError):
@@ -61,10 +76,11 @@ def worktree_roots(root: Path = ROOT) -> list[str]:
     Asked of git (`git worktree list --porcelain`, run in `root`), so the answer is the same from whichever
     checkout tasks.py runs in. Raises LockPathError when git cannot answer (fail closed).
     """
+    env = {k: v for k, v in os.environ.items() if k not in GIT_REDIRECT_VARS}
     try:
         out = subprocess.run(
             ["git", "worktree", "list", "--porcelain"],
-            cwd=root, capture_output=True, text=True, timeout=30, check=True,
+            cwd=root, env=env, capture_output=True, text=True, timeout=30, check=True,
         ).stdout  # fmt: skip
     except (OSError, subprocess.SubprocessError) as exc:
         raise LockPathError(f"cannot list git worktrees ({type(exc).__name__}); absolute paths are rejected") from exc
@@ -84,7 +100,9 @@ def normalise(path: str, root: Path = ROOT) -> str:
     """Repo-relative POSIX form of a locked path, or LockPathError.
 
     Rejected: empty, leading/trailing whitespace, backslashes (never normalised to '/'), control characters
-    (U+0000-U+001F, U+007F), glob characters, and paths that escape the repository.
+    (U+0000-U+001F, U+007F), any non-ASCII character (Unicode rule: this covers non-NFC text, format
+    characters such as ZWSP and U+202E, U+2028/U+2029, C1 controls and look-alikes such as U+FF0F), glob
+    characters, paths that escape the repository, and any path under .claude/worktrees/ after mapping.
     Purely lexical otherwise: collapses '.', '..', repeated and trailing slashes. An absolute path must lie
     inside a checkout of this repo (main checkout or any git worktree, see worktree_roots()); it is mapped to
     its path relative to the innermost such checkout, so `<worktree>/x` and `x` conflict, whichever checkout
@@ -92,6 +110,10 @@ def normalise(path: str, root: Path = ROOT) -> str:
     resolved against the filesystem (symlinks are not followed), so an absolute path spelled through a
     symlinked alias of a checkout is rejected as outside. The repo root itself normalises to '.', which
     overlaps every path.
+
+    Absolute entries therefore depend on live git state: whether `<dir>/x` is accepted, and what it maps to,
+    follows `git worktree list` at the time of the check, so a register entry can become invalid when a
+    worktree is removed (it is then just a directory under .claude/worktrees/). Prefer repo-relative entries.
     """
     if not path:
         raise LockPathError(f"invalid locked path {path!r}: empty")
@@ -101,6 +123,13 @@ def normalise(path: str, root: Path = ROOT) -> str:
         raise LockPathError(f"invalid locked path {path!r}: backslash not allowed; use '/' separators")
     if any(ord(c) < 0x20 or ord(c) == 0x7F for c in path):
         raise LockPathError(f"invalid locked path {path!r}: control character not allowed")
+    if non_ascii := sorted({c for c in path if ord(c) > 0x7F}):
+        shown = ", ".join(f"U+{ord(c):04X} ({unicodedata.category(c)})" for c in non_ascii)
+        raise LockPathError(
+            f"invalid locked path {path!r}: non-ASCII character(s) {shown} not allowed (Unicode rule: locked paths "
+            "are ASCII-only, so non-NFC text, format characters such as ZWSP or U+202E, U+2028/U+2029, "
+            "C1 controls and look-alikes such as U+FF0F are all rejected)"
+        )
     if found := sorted({c for c in path if c in GLOB_CHARS}):
         raise LockPathError(
             f"invalid locked path {path!r}: glob character(s) {''.join(found)!r} not allowed; lock literal paths"
@@ -114,11 +143,17 @@ def normalise(path: str, root: Path = ROOT) -> str:
                 " and its worktrees"
             )
         base = max(inside, key=len)  # innermost checkout (worktrees may nest under the main checkout)
-        return "." if norm == base else norm[len(base.rstrip("/")) + 1 :]
-    norm = posixpath.normpath(path)
-    if norm == ".." or norm.startswith("../"):
-        raise LockPathError(f"invalid locked path {path!r}: escapes the repository (normalises to {norm!r})")
-    return norm
+        rel = "." if norm == base else norm[len(base.rstrip("/")) + 1 :]
+    else:
+        rel = posixpath.normpath(path)
+        if rel == ".." or rel.startswith("../"):
+            raise LockPathError(f"invalid locked path {path!r}: escapes the repository (normalises to {rel!r})")
+    if (rel + "/").casefold().startswith(WORKTREE_DIR + "/"):
+        raise LockPathError(
+            f"invalid locked path {path!r}: under {WORKTREE_DIR}/ (normalises to {rel!r}); a worktree's files are "
+            "locked by their repo-relative path, which a path spelled through the worktree directory would bypass"
+        )
+    return rel
 
 
 def path_errors(paths: list[str]) -> list[str]:
@@ -194,7 +229,7 @@ def validate(reg: Register) -> list[str]:
             errors.append(f"{t.id}: status does not match history")
         for hp in t.handoffs:
             try:
-                Handoff.model_validate_json(Path(hp).read_text())
+                Handoff.model_validate_json((ROOT / hp).read_text())  # ROOT / absolute path is that absolute path
             except Exception as exc:  # report every invalid handoff, do not hide it
                 errors.append(f"{t.id}: invalid handoff {hp}: {exc}")
         errors.extend(f"{t.id}: {e}" for e in path_errors(t.files_locked))
@@ -255,17 +290,22 @@ def main() -> None:
         transition(reg, find(reg, a.id), a.status, a.by, a.reason)
     elif a.cmd == "handoff":
         t = find(reg, a.id)
-        ho = Handoff.model_validate_json(Path(a.path).read_text())
+        src = Path(a.path)  # relative to the cwd as typed; stored repo-relative so validate works from any cwd
+        try:
+            stored = src.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            raise SystemExit(f"handoff {a.path} is outside the repository {ROOT}") from None
+        ho = Handoff.model_validate_json(src.read_text())
         if ho.task_id != t.id or ho.agent != t.agent:
             raise SystemExit("handoff task_id/agent does not match task")
-        t.handoffs.append(a.path)
-        transition(reg, t, Status.REVIEW, t.agent, f"handoff {a.path}")
+        t.handoffs.append(stored)
+        transition(reg, t, Status.REVIEW, t.agent, f"handoff {stored}")
     elif a.cmd == "list":
         for t in reg.tasks:
             print(f"{t.id} {t.status:<11} {t.priority} {t.agent:<24} {t.objective}")
         return
     elif a.cmd == "schema":
-        out = Path("agents/contracts")
+        out = ROOT / "agents/contracts"
         (out / "task.schema.json").write_text(json.dumps(Task.model_json_schema(), indent=2) + "\n")
         (out / "handoff.schema.json").write_text(json.dumps(Handoff.model_json_schema(), indent=2) + "\n")
         print("schemas written")

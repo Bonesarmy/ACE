@@ -1,12 +1,14 @@
-"""Task file locks: path normalisation and rejection in scripts/tasks.py (DEF-011, T-010).
+"""Task file locks: path normalisation and rejection in scripts/tasks.py (DEF-011, T-010, T-011, T-015).
 
-`overlaps()` is called in-process. The `new` and `validate` CLI commands run as a subprocess with
-cwd=tmp_path: tasks.py reads `agents/tasks/register.json` relative to the working directory, so each
-test gets its own synthetic register and the real agents/tasks/register.json is never read or written.
+`overlaps()` is called in-process. The CLI commands run as a subprocess of a copy of tasks.py committed
+into a throw-away checkout under tmp_path. tasks.py anchors its register to the checkout holding the script
+(not to the cwd), so running the copy is what keeps the real agents/tasks/register.json from ever being read
+or written by a test: `_cli` refuses to run anything but that copy.
 """
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Callable
@@ -52,31 +54,59 @@ def _task(tid: str, status: str, files: list[str]) -> dict[str, object]:
     }
 
 
+def _git(cwd: Path, *args: str) -> None:
+    """Run git in a throw-away repo, ignoring any GIT_* variable (GIT_DIR, GIT_WORK_TREE, ...) inherited from
+    the environment, e.g. when the suite runs inside a git hook; they would redirect git to another repo."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *args],
+        cwd=cwd, env=env, capture_output=True, text=True, timeout=60, check=True,
+    )  # fmt: skip
+
+
+def _make_checkout(root: Path) -> Path:
+    """A minimal checkout of the tooling: tasks.py, its models, the agent-name stub and an empty register."""
+    (root / "scripts").mkdir(parents=True)
+    (root / "agents/contracts").mkdir(parents=True)
+    (root / "scripts/tasks.py").write_text(TASKS.read_text())
+    for name in ("__init__.py", "models.py"):
+        (root / "agents/contracts" / name).write_text((ROOT / "agents/contracts" / name).read_text())
+    (root / ".claude/agents").mkdir(parents=True)
+    (root / ".claude/agents/qa-architect.md").write_text("stub: models.py derives the agent names from this folder\n")
+    (root / "agents/tasks").mkdir(parents=True)
+    (root / "agents/tasks/register.json").write_text(json.dumps({"tasks": []}))
+    return root
+
+
 @pytest.fixture
 def register(tmp_path: Path) -> Path:
-    """Empty register in tmp_path; tasks.py resolves it relative to cwd."""
-    path = tmp_path / "agents/tasks/register.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"tasks": []}))
-    return path
+    """Register of a throw-away checkout (a git repo, so absolute paths can be mapped); parents[2] is its root."""
+    root = _make_checkout(tmp_path.resolve() / "repo")
+    _git(root, "init", "-q")
+    return root / "agents/tasks/register.json"
 
 
-def _cli(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    script = cwd / "scripts/tasks.py"  # the worktree tests commit their own copy; ROOT is then that checkout
+def _cli(root: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """Run the checkout's own tasks.py copy (never the real one), from `cwd` (default: the checkout root)."""
+    script = root / "scripts/tasks.py"
+    assert script.is_file(), f"{script} is not a throw-away checkout: refusing to run tasks.py against the real repo"
+    assert script != TASKS
     return subprocess.run(
-        [sys.executable, str(script if script.exists() else TASKS), *args],
-        cwd=cwd,
+        [sys.executable, str(script), *args],
+        cwd=cwd or root,
+        env={**os.environ, "PYTHONUTF8": "1"},
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
         check=False,
     )
 
 
-def _new(cwd: Path, tid: str, *files: str) -> subprocess.CompletedProcess[str]:
+def _new(root: Path, tid: str, *files: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return _cli(
-        cwd, "new", "--id", tid, "--objective", "lock path test", "--agent", "qa-architect",
-        "--deliverable", "x", "--accept", "x", "--files", *files,
+        root, "new", "--id", tid, "--objective", "lock path test", "--agent", "qa-architect",
+        "--deliverable", "x", "--accept", "x", "--files", *files, cwd=cwd,
     )  # fmt: skip
 
 
@@ -172,7 +202,8 @@ def test_new_rejects_invalid_path(register: Path, bad: str, why: str) -> None:
 
 
 def test_new_stores_normalised_paths(register: Path) -> None:
-    proc = _new(register.parents[2], "T-900", "./tests//ui/", "framework/x/../core.py", f"{ROOT.as_posix()}/README.md")
+    root = register.parents[2]
+    proc = _new(root, "T-900", "./tests//ui/", "framework/x/../core.py", f"{root.as_posix()}/README.md")
     assert proc.returncode == 0, proc.stderr
     (task,) = json.loads(register.read_text())["tasks"]
     assert task["files_locked"] == ["tests/ui", "framework/core.py", "README.md"]
@@ -253,23 +284,9 @@ def test_validate_reports_malformed_path(register: Path, bad: str, why: str) -> 
 CHECKOUTS = ["main", "nested", "sibling"]
 
 
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *args],
-        cwd=cwd, capture_output=True, text=True, timeout=60, check=True,
-    )  # fmt: skip
-
-
 @pytest.fixture
 def checkouts(tmp_path: Path) -> dict[str, Path]:
-    main = tmp_path.resolve() / "main"
-    (main / "scripts").mkdir(parents=True)
-    (main / "agents/contracts").mkdir(parents=True)
-    (main / "scripts/tasks.py").write_text(TASKS.read_text())
-    for name in ("__init__.py", "models.py"):
-        (main / "agents/contracts" / name).write_text((ROOT / "agents/contracts" / name).read_text())
-    (main / ".claude/agents").mkdir(parents=True)
-    (main / ".claude/agents/qa-architect.md").write_text("stub: models.py derives the agent names from this folder\n")
+    main = _make_checkout(tmp_path.resolve() / "main")
     _git(main, "init", "-q")
     _git(main, "add", "-A")
     _git(main, "commit", "-q", "-m", "init")
@@ -390,3 +407,270 @@ def test_invalid_register_entry_still_fails_mutating_commands(register: Path) ->
     assert proc.returncode != 0
     assert "register invalid after change" in proc.stderr
     assert register.read_text() == before
+
+
+# --- T-015: nothing may be locked through .claude/worktrees/ ------------------------------------------
+# A relative '.claude/worktrees/w1/scripts/tasks.py' names the same file as 'scripts/tasks.py' in worktree w1
+# but compares as a different path, so it used to be ASSIGNED while 'scripts/tasks.py' was locked.
+
+WORKTREE_PATHS = [
+    ".claude/worktrees/w1/scripts/tasks.py",
+    ".claude/worktrees/w1",
+    ".claude/worktrees",
+    ".claude/worktrees/",
+    "./.claude/worktrees/w1/x",
+    ".claude//worktrees/w1/x",
+    "scripts/../.claude/worktrees/w1/x",
+    ".Claude/Worktrees/w1/x",  # case-insensitive filesystems
+]
+UNDER_WORKTREES = "under .claude/worktrees/"
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize("bad", WORKTREE_PATHS)
+def test_overlaps_rejects_path_under_worktrees_dir(bad: str) -> None:
+    with pytest.raises(ValueError, match="invalid locked path") as exc:
+        overlaps(bad, "scripts/tasks.py")
+    assert UNDER_WORKTREES in str(exc.value)
+    with pytest.raises(ValueError, match="invalid locked path"):
+        overlaps("scripts/tasks.py", bad)
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize(
+    "ok", [".claude", ".claude/agents/qa-architect.md", ".claude/worktrees-old/x", ".claude/worktreesx"]
+)
+def test_neighbours_of_worktrees_dir_stay_valid(ok: str) -> None:
+    assert overlaps(ok, "scripts/tasks.py") is False
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize("bad", WORKTREE_PATHS)
+def test_new_rejects_path_under_worktrees_dir(register: Path, bad: str) -> None:
+    before = register.read_text()
+    proc = _new(register.parents[2], "T-900", "tests/ok.py", bad)
+    assert proc.returncode != 0
+    assert "rejected --files" in proc.stderr
+    assert UNDER_WORKTREES in proc.stderr
+    assert register.read_text() == before  # no task created
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize("bad", WORKTREE_PATHS)
+def test_validate_reports_path_under_worktrees_dir(register: Path, bad: str) -> None:
+    register.write_text(json.dumps({"tasks": [_task("T-900", "BACKLOG", ["tests/ok.py", bad])]}))
+    proc = _cli(register.parents[2], "validate")
+    assert proc.returncode == 1
+    assert f"T-900: invalid locked path {bad!r}" in proc.stdout
+    assert UNDER_WORKTREES in proc.stdout
+
+
+@pytest.mark.defect("DEF-011")
+def test_relative_worktree_spelling_cannot_be_assigned_beside_the_repo_relative_lock(register: Path) -> None:
+    """The review finding: this `move` used to succeed while T-900 held scripts/tasks.py."""
+    spelled = _task("T-901", "BACKLOG", [".claude/worktrees/w1/scripts/tasks.py"])
+    register.write_text(json.dumps({"tasks": [_task("T-900", "IN_PROGRESS", ["scripts/tasks.py"]), spelled]}))
+    before = register.read_text()
+    proc = _cli(register.parents[2], "move", "T-901", "ASSIGNED")
+    assert proc.returncode != 0, proc.stdout
+    assert UNDER_WORKTREES in proc.stderr
+    assert register.read_text() == before
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize("runner", CHECKOUTS)
+def test_absolute_path_into_unregistered_worktrees_subdir_is_rejected(checkouts: dict[str, Path], runner: str) -> None:
+    """<main>/.claude/worktrees/plain is not a git worktree, so it would map to '.claude/worktrees/plain/...'."""
+    plain = checkouts["main"] / ".claude/worktrees/plain"
+    plain.mkdir(parents=True)
+    cwd = checkouts[runner]
+    path = _seed(cwd)
+    before = path.read_text()
+    proc = _new(cwd, "T-900", f"{plain.as_posix()}/scripts/tasks.py")
+    assert proc.returncode != 0
+    assert UNDER_WORKTREES in proc.stderr
+    assert path.read_text() == before
+
+
+# --- T-015: Unicode rule (ASCII-only paths) ---------------------------------------------------------------
+
+# Named escapes on purpose: these characters are invisible or look like ASCII, so they must not be typed raw.
+UNICODE_PATHS = [
+    ("scripts/ta\N{ZERO WIDTH SPACE}sks.py", "U+200B"),  # Cf
+    ("scripts/tasks.py\N{RIGHT-TO-LEFT OVERRIDE}", "U+202E"),  # Cf
+    ("scripts/\N{RIGHT-TO-LEFT OVERRIDE}tasks.py", "U+202E"),
+    ("scripts\N{FULLWIDTH SOLIDUS}tasks.py", "U+FF0F"),  # look-alike of '/'
+    ("scripts/tasks\N{FULLWIDTH FULL STOP}py", "U+FF0E"),  # look-alike of '.'
+    ("scripts/cafe\N{COMBINING ACUTE ACCENT}.py", "U+0301"),  # NFD
+    ("scripts/caf\N{LATIN SMALL LETTER E WITH ACUTE}.py", "U+00E9"),  # NFC, but still not ASCII
+    ("scripts/a\N{LINE SEPARATOR}b", "U+2028"),
+    ("scripts/a\N{PARAGRAPH SEPARATOR}b", "U+2029"),
+    ("scripts/a\N{NEXT LINE}b", "U+0085"),  # C1 control
+    ("scripts/a\N{APPLICATION PROGRAM COMMAND}b", "U+009F"),  # C1 control
+    ("scripts/a\N{NO-BREAK SPACE}b", "U+00A0"),
+    ("scripts/a\N{SOFT HYPHEN}b", "U+00AD"),  # Cf
+    ("scripts/\N{ZERO WIDTH NO-BREAK SPACE}tasks.py", "U+FEFF"),  # Cf (byte order mark)
+    ("scripts/t\N{CYRILLIC SMALL LETTER A}sks.py", "U+0430"),  # look-alike of Latin a
+]
+FULLWIDTH_SOLIDUS_PATH = "scripts\N{FULLWIDTH SOLIDUS}tasks.py"
+UNICODE_RULE = "Unicode rule"
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize(("bad", "code"), UNICODE_PATHS)
+def test_overlaps_rejects_non_ascii_path(bad: str, code: str) -> None:
+    with pytest.raises(ValueError, match="invalid locked path") as exc:
+        overlaps(bad, "scripts/tasks.py")
+    assert UNICODE_RULE in str(exc.value)
+    assert code in str(exc.value)
+    with pytest.raises(ValueError, match="invalid locked path"):
+        overlaps("scripts/tasks.py", bad)
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize(("bad", "code"), UNICODE_PATHS)
+def test_new_rejects_non_ascii_path(register: Path, bad: str, code: str) -> None:
+    before = register.read_text()
+    proc = _new(register.parents[2], "T-900", "tests/ok.py", bad)
+    assert proc.returncode != 0
+    assert "rejected --files" in proc.stderr
+    assert UNICODE_RULE in proc.stderr
+    assert code in proc.stderr
+    assert register.read_text() == before  # no task created
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize(("bad", "code"), UNICODE_PATHS)
+def test_validate_reports_non_ascii_path(register: Path, bad: str, code: str) -> None:
+    register.write_text(json.dumps({"tasks": [_task("T-900", "BACKLOG", ["tests/ok.py", bad])]}))
+    proc = _cli(register.parents[2], "validate")
+    assert proc.returncode == 1
+    assert "T-900: invalid locked path" in proc.stdout
+    assert UNICODE_RULE in proc.stdout
+    assert code in proc.stdout
+
+
+@pytest.mark.defect("DEF-011")
+def test_fullwidth_solidus_lookalike_does_not_pass_as_a_separator(register: Path) -> None:
+    """The look-alike must not become a distinct, accepted lock for what reads as scripts/tasks.py."""
+    tasks = [_task("T-900", "IN_PROGRESS", ["scripts/tasks.py"]), _task("T-901", "BACKLOG", [FULLWIDTH_SOLIDUS_PATH])]
+    register.write_text(json.dumps({"tasks": tasks}))
+    before = register.read_text()
+    proc = _cli(register.parents[2], "move", "T-901", "ASSIGNED")
+    assert proc.returncode != 0
+    assert UNICODE_RULE in proc.stderr
+    assert register.read_text() == before
+
+
+# --- T-015: the register is anchored to the checkout, not to the cwd --------------------------------------
+
+HANDOFF = {
+    "task_id": "T-900",
+    "agent": "qa-architect",
+    "inputs_and_dependencies": ["x"],
+    "files_changed": ["x"],
+    "test_cases": ["x"],
+    "requirement_ids": [],
+    "execution_evidence": ["not executed"],
+    "risks_and_issues": [],
+    "completion_status": "REVIEW",
+    "next_action": "x",
+}
+
+
+def _write_handoff(root: Path) -> None:
+    path = root / "agents/handoffs/T-900-qa-architect.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(HANDOFF))
+
+
+@pytest.mark.defect("DEF-011")
+def test_validate_gives_the_same_result_from_any_cwd(register: Path, tmp_path: Path) -> None:
+    root = register.parents[2]
+    _write_handoff(root)
+    with_handoff = {
+        **_task("T-900", "IN_PROGRESS", ["tests/ui"]),
+        "handoffs": ["agents/handoffs/T-900-qa-architect.json"],
+    }
+    register.write_text(json.dumps({"tasks": [with_handoff, _task("T-901", "ASSIGNED", ["README.md"])]}))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    for cwd in (root, root / "scripts", root / "agents/tasks", root / "agents", elsewhere):
+        proc = _cli(root, "validate", cwd=cwd)
+        assert (proc.returncode, proc.stdout.strip()) == (0, "register valid (2 tasks)"), f"cwd={cwd}: {proc.stdout}"
+
+
+@pytest.mark.defect("DEF-011")
+def test_validate_from_subdirectory_still_reports_errors(register: Path) -> None:
+    root = register.parents[2]
+    register.write_text(json.dumps({"tasks": [_task("T-900", "BACKLOG", ["scripts\\tasks.py"])]}))
+    proc = _cli(root, "validate", cwd=root / "scripts")
+    assert proc.returncode == 1
+    assert "T-900: invalid locked path" in proc.stdout
+
+
+@pytest.mark.defect("DEF-011")
+@pytest.mark.parametrize("sub", ["scripts", "agents/tasks", "elsewhere"])
+def test_new_from_any_cwd_writes_only_the_root_register(register: Path, tmp_path: Path, sub: str) -> None:
+    root = register.parents[2]
+    cwd = tmp_path / "elsewhere" if sub == "elsewhere" else root / sub
+    cwd.mkdir(parents=True, exist_ok=True)
+    proc = _new(root, "T-900", "tests/ok.py", cwd=cwd)
+    assert proc.returncode == 0, proc.stderr
+    (task,) = json.loads(register.read_text())["tasks"]
+    assert task["id"] == "T-900"
+    assert list(tmp_path.rglob("register.json")) == [register]  # no stray register anywhere
+    assert not (cwd / "agents").exists()  # old behaviour: <cwd>/agents/tasks/register.json
+
+
+@pytest.mark.defect("DEF-011")
+def test_handoff_from_subdirectory_is_stored_repo_relative(register: Path) -> None:
+    root = register.parents[2]
+    _write_handoff(root)
+    register.write_text(json.dumps({"tasks": [_task("T-900", "IN_PROGRESS", ["tests/ok.py"])]}))
+    proc = _cli(root, "handoff", "T-900", "../agents/handoffs/T-900-qa-architect.json", cwd=root / "scripts")
+    assert proc.returncode == 0, proc.stderr
+    (task,) = json.loads(register.read_text())["tasks"]
+    assert task["handoffs"] == ["agents/handoffs/T-900-qa-architect.json"]
+    assert task["status"] == "REVIEW"
+    assert _cli(root, "validate", cwd=root / "agents").stdout.strip() == "register valid (1 tasks)"
+
+
+@pytest.mark.defect("DEF-011")
+def test_handoff_outside_the_checkout_is_rejected(register: Path, tmp_path: Path) -> None:
+    root = register.parents[2]
+    register.write_text(json.dumps({"tasks": [_task("T-900", "IN_PROGRESS", ["tests/ok.py"])]}))
+    before = register.read_text()
+    outside = tmp_path / "T-900-qa-architect.json"
+    outside.write_text(json.dumps(HANDOFF))
+    proc = _cli(root, "handoff", "T-900", str(outside))
+    assert proc.returncode != 0
+    assert "outside the repository" in proc.stderr
+    assert register.read_text() == before
+
+
+# --- T-015: git variables inherited from the environment must not redirect git ---------------------------
+
+
+@pytest.fixture
+def hostile_git_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Point GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE at a decoy repo, as a git hook does for its own repo."""
+    decoy = tmp_path.resolve() / "decoy"
+    decoy.mkdir()
+    _git(decoy, "init", "-q")
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git/index"))
+    return decoy
+
+
+@pytest.mark.defect("DEF-011")
+def test_inherited_git_variables_do_not_redirect_the_test_helper_or_tasks_py(
+    hostile_git_env: Path, checkouts: dict[str, Path]
+) -> None:
+    cwd = checkouts["main"]
+    path = _seed(cwd, _task("T-900", "IN_PROGRESS", ["tests/ui"]))
+    proc = _new(cwd, "T-901", f"{checkouts['nested'].as_posix()}/tests/ui")  # maps via `git worktree list`
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(path.read_text())["tasks"][1]["files_locked"] == ["tests/ui"]
+    assert not list(hostile_git_env.glob("*.py"))  # the decoy repo was never used as a checkout
