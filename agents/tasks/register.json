@@ -1330,11 +1330,13 @@
         "actionlint exits 0; dry runs by permitted means only; evidence states 'not executed in CI'"
       ],
       "priority": "P3",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         ".github/workflows/visual-baselines.yml"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-020-cicd-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-29T05:17:03+00:00",
@@ -1347,6 +1349,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-29T07:12:08+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cicd-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-29T07:13:07+00:00",
+          "status": "REVIEW",
+          "by": "cicd-engineer",
+          "note": "handoff agents/handoffs/T-020-cicd-engineer.json"
         }
       ]
     }

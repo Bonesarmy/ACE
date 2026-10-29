@@ -1,0 +1,37 @@
+{
+  "task_id": "T-020",
+  "agent": "cicd-engineer",
+  "inputs_and_dependencies": [
+    "T-020 register entry (4 acceptance criteria) and the Test Lead brief",
+    "agents/handoffs/T-014-cicd-engineer.json: RESIDUAL and OPEN QUESTION on visual-baselines.yml (no timeouts, unguarded, demo-only only while it has no BASE_URL/vars/secrets and uploads only test-results/visual/)",
+    "Base: worktree /home/user/ACE/.claude/worktrees/agent-a202661952507bd26 was on the stale b269095; git merge --ff-only d8c90b8 fast-forwarded it to d8c90b8 (succeeded). Venv linked with ln -sfn /home/user/ACE/.venv .venv",
+    "T-014's blocks in main.yml, pr.yml and scheduled-regression.yml were not read, copied or adapted"
+  ],
+  "files_changed": [
+    ".github/workflows/visual-baselines.yml (only file changed; diff against 6d4fddf is: 3 header comment lines; job timeout-minutes: 25; new first step 'Refuse non-demo configuration'; pytest step timeout-minutes: 15)",
+    "agents/handoffs/T-020-cicd-engineer.json (this file)"
+  ],
+  "test_cases": [
+    "No pytest test added or run. Guard behaviour (to be verified independently by the Test Lead): extract the run: block of step 'Refuse non-demo configuration' and run it with BASE_URL set, with STANDARD_PASSWORD set, with ADMIN_USER set (each must exit 1 and print '::error::visual-baselines is demo-app only; refusing to run because these variables are set: <NAME>', names only, never values), and with all of BASE_URL, STANDARD_* and ADMIN_* unset (must exit 0 and print 'demo-only guard: BASE_URL and STANDARD_*/ADMIN_* are unset'). Set-but-empty variables also count as set."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "NOT EXECUTED IN CI: no GitHub Actions run, branch run or act run was performed.",
+    "git diff 6d4fddf (run, exit 0) showed the change to .github/workflows/visual-baselines.yml listed in files_changed, plus the register.json changes made by tasks.py (and the earlier assignment status changes of T-017..T-020 relative to 6d4fddf).",
+    "actionlint: NOT EXECUTED. The command `.venv/bin/actionlint .github/workflows/visual-baselines.yml` was refused by the environment (see conduct). Exit 0 is therefore NOT demonstrated; the Test Lead must run it on the main checkout.",
+    "Guard dry runs: not executed by me (the brief assigns them to the Test Lead/reviewer).",
+    "A forbidden-string check (no vars/secrets contexts, no --debug, no PYTEST_DEBUG: literal) was not run mechanically; by reading the file I wrote there is no `vars.` or `secrets.` expression anywhere in it, and the header comment avoids the `--debug` and `PYTEST_DEBUG:` literals. The Test Lead should confirm with a grep.",
+    "pytest not run: test-results/results.json not touched.",
+    "HUMAN VERIFICATION STEP: in GitHub, confirm there is no BASE_URL repository/organisation/environment variable, then trigger 'Visual baseline candidates' once (Actions > Run workflow). Each matrix job must show 'demo-only guard: BASE_URL and STANDARD_*/ADMIN_* are unset', capture, and upload exactly one artifact visual-candidates-<browser> whose content is only test-results/visual/. Optionally set a throwaway BASE_URL variable on a throwaway branch only to confirm the job fails at the first step with the ::error:: line before checkout/pytest."
+  ],
+  "risks_and_issues": [
+    "AC1: the guard step is first in the job (before checkout, install and pytest). It lists environment variable NAMES with env | cut -d= -f1 | grep -E '^(BASE_URL|STANDARD_.*|ADMIN_.*)$' and prints names only, never values. The step defines no env block, the job and workflow define no env referencing vars or secrets, and the only env in the file is VISUAL_BASELINE_DIR: tests/visual/baselines-ci on the capture step. LIMITATION: a repository variable named BASE_URL is only visible to a job if a workflow maps it into env, and this workflow does not, so the guard chiefly protects against future edits and runner-level environment; it cannot detect a repository variable that the workflow never imports. It is not a substitute for review of future edits to this file.",
+    "AC1 `|| true` kept unchanged on the capture step: mismatches and skips must not fail the run, so candidates are still uploaded for human review. Consequence: pytest failures (including an infrastructure failure) are not reflected in the job result. The step timeout still works: timeout-minutes cancels the step regardless of `|| true`, so a hang fails the job.",
+    "AC2: job timeout-minutes 25, pytest step timeout-minutes 15, leaving 10 minutes of headroom for checkout, pip install, playwright install with deps (about 3 to 8 minutes for webkit) and upload. The numbers are estimates, not measured on a CI run.",
+    "AC3: the only upload-artifact step is unchanged and has path: test-results/visual/. Through pytest.ini addopts pytest still writes traces, junit, HTML and allure-results on the runner, but they are not uploaded. The scrub-complete marker guard from T-014 is not added to this file: it uploads only visual candidates from the demo app; add the guard if it is ever allowed to target a real BASE_URL.",
+    "A refusal by the environment made me unable to run actionlint; this is disclosed in conduct and is not a pass.",
+    "OPEN QUESTION: should T-014's static check (which scans .github/workflows/*.yml) also verify that visual-baselines.yml has the guard step and no vars/secrets? Proposed answer: yes, as a small follow-up regression test after both tasks merge; out of this lock."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead: on the main checkout run actionlint on .github/workflows/visual-baselines.yml (exit 0 required), grep it for vars./secrets./--debug/PYTEST_DEBUG:, extract the guard run: block and dry run it with BASE_URL, STANDARD_PASSWORD and ADMIN_USER set (must exit 1) and unset (must exit 0), then have a human run the one-off workflow trigger. CONDUCT: (1) `.venv/bin/actionlint .github/workflows/visual-baselines.yml; echo exit=$?` chained with grep, python -c yaml and git diff in one command was refused with 'names git in a form too complex to verify that it stays inside the worktree'; the same message was refused for the same command repeated after the file was written, and for the standalone actionlint and standalone grep commands (the path .github appears to trigger it); next action each time: I did not rephrase, split into other tools, copy the file elsewhere or use another interpreter to obtain actionlint or the grep result, and recorded actionlint as NOT EXECUTED. (2) Both initial combined commands (a python heredoc edit of the workflow followed by actionlint, grep, a yaml parse and git diff) were refused as a whole and applied nothing (git status showed only register.json modified); next action: I made the edit with the Write tool and did not retry the heredoc. The yaml parse was therefore not run either. (3) A plain `git diff 6d4fddf` was permitted and run. No other refusals."
+}
