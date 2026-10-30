@@ -1979,7 +1979,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1992,6 +1992,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-30T21:28:12+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to cicd-engineer (Sonnet) on the user's instruction (go on T-027). Lock: .github/workflows/main.yml, pr.yml, scheduled-regression.yml; T-026 is COMPLETE; T-029 (same files) is BACKLOG and depends on T-027, no other open task holds these files. Before commit: the assignment commit substituted by the orchestrator."
         }
       ]
     },
