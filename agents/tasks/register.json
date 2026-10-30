@@ -1900,7 +1900,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout where compound commands are allowed; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P1",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1913,6 +1913,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-30T11:19:04+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to cicd-engineer: guard deletion safety (T-023 review F1) and CR/LF output hygiene (Q1). Lock: main.yml, pr.yml, scheduled-regression.yml; T-023 is COMPLETE so no open lock overlaps. Gates the CI-hold lift. Before commit a2bd03e."
         }
       ]
     },
