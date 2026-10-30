@@ -1841,7 +1841,7 @@
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
         "make quality passes; collect-only lists the test with both markers",
-        "docs/defect-register.md logs the next free DEF id (DEF-019 at the time of writing): the Artifact guard deleted a path above the workspace when a directory name contained a line feed (newline-split debug_logs list fed to rm -f), found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae, fixed by T-026; High (framework, CI safety); cite the T-026 handoff and its reviewer dry run for the fix and retest, or mark it open if T-026 is not complete"
+        "docs/defect-register.md logs the next free DEF id (DEF-019 at the time of writing): the Artifact guard deleted arbitrary files above the workspace, not only .log names (every LF-separated segment of a listed path was passed to rm -f; the T-026 review case deep deleted a non-log file at <parent>/b on a2bd03e), when a directory name contained a line feed (newline-split debug_logs list fed to rm -f); found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae; fixed by T-026 (commit 990c034: the decoy was deleted on a0b55ae and intact on 990c034); High (framework, CI safety); state the known residual (a concurrent same-user process swapping a listed directory for a symlink between find and rm: T-026 review F2, not new, documented in the guard comment, optional hardening T-029); cite the T-026 handoff, its reviewer dry run and, once T-028 is complete, tests/regression/test_artifact_guard.py for the retest"
       ],
       "priority": "P3",
       "status": "BACKLOG",
@@ -1900,7 +1900,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout where compound commands are allowed; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1933,6 +1933,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-026-cicd-engineer.json"
+        },
+        {
+          "at": "2026-10-30T11:44:36+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on independent review (Sonnet quality-reviewer, main checkout, own dry runs, no command refused; I re-ran actionlint, exit 0, and read the new guard and the diff scope). Scope: one step changed per workflow (the guard run block, 59+/30- each, identical in main.yml, pr.yml and scheduled-regression.yml; extracted guards cmp-identical); static check, debug-scan step and visual-baselines.yml cmp-identical to a2bd03e. AC1 PASS: both finds are -P -print0 with a find-exit=N record read by a NUL-delimited loop in the current shell; fail-closed for find exit 1 and 2, a killed find and a killed process substitution; the find-exit=0 record cannot be forged by a name. AC2 PASS: ../x, /abs, a/../b, .., ./../x become withhold reasons and never reach rm; no over-rejection (a..b.log, x..log, d../y.log, .../z.log deleted normally). AC3 PASS: cases a, b, c, CRLF names, a deeper a<LF>../b<LF>../ escape, logs in reports/, pytestdebug in test-results/ and reports/: decoys above the workspace intact by listing and sha256 (deleted on a0b55ae, intact on 990c034, also smoke-checked by the coordinator). AC4 PASS: CR count 0 in stdout, summary and GITHUB_OUTPUT for CR, LF and CRLF names of logs and links. AC5 PASS: the guard comment is accurate and states the symlink-swap race. AC6 PASS: 23 regression cases (T-021 a-h, T-023 AC3, extras) byte-identical GITHUB_OUTPUT and post-run listing versus the a2bd03e guard; valid marker still gives true. AC7 PASS: actionlint exit 0, bash -n OK, make quality pass (coordinator); not executed in CI; shellcheck absent. Correction to the T-026 objective text: F1 reached any LF-separated segment of a listed path, not only .log basenames (case deep deleted a non-log file on a2bd03e); DEF-019 AC in T-025 corrected. Rulings: F2 (rm follows a symlinked parent swapped in by a concurrent same-user process) is pre-existing, identical on a2bd03e, has no static-state trigger because find -P never descends links, needs a live process that could delete the files directly, and is documented in the guard comment: not blocking, does not gate the CI-hold lift, hardening optional (T-029). F3 (display joins names with spaces) cosmetic, accepted. F4 (other control characters) low, T-029. F5 (AC2 branch unreachable with real find output; *.log directories outside test-results/ and reports/ left with an rm error, pre-existing, never uploaded) accepted. F6 (pytest regression test for the guard) T-028. Not executed: Actions/act, runner control-character handling, a real permission-denied find (reviewer ran as uid 0, failures simulated), shellcheck."
+        },
+        {
+          "at": "2026-10-30T11:44:36+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; follow-ups T-028 (regression test), T-029 (optional guard hardening) registered; T-027 unchanged."
         }
       ]
     },
@@ -1977,6 +1989,98 @@
       "history": [
         {
           "at": "2026-10-30T11:17:50+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-028",
+      "objective": "Pytest regression test for the CI Artifact guard, so the F1 and Q1 cases run on every regression run instead of only in scratch scripts (T-026 review F6 and the cicd-engineer open question). The test reads the three workflows and never edits them. It runs the guard run block with bash in a throwaway workspace under tmp_path, with decoy files outside that workspace. Framework regression test: carries the defect marker (DEF-019, logged by T-025) and no req/risk marker is required by CLAUDE.md.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-026-cicd-engineer.json",
+        ".github/workflows/main.yml",
+        "tests/regression/test_task_lock_paths.py"
+      ],
+      "dependencies": [
+        "T-026"
+      ],
+      "deliverables": [
+        "tests/regression/test_artifact_guard.py",
+        "agents/handoffs/T-028-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "tests/regression/test_artifact_guard.py is the only new or changed file besides the handoff; pytestmark has pytest.mark.regression and pytest.mark.defect(\"DEF-019\"); no time.sleep, no network, no browser fixtures, no PyYAML (it is not installed): the Artifact guard (scrub-complete marker) run block is extracted from each of main.yml, pr.yml and scheduled-regression.yml by text, the test is parametrized over the three, asserts the three blocks are identical, and fails with a clear message if the step or its run block is not found",
+        "safety: the block runs as bash --noprofile --norc with cwd set to a workspace directory under tmp_path, GITHUB_OUTPUT and GITHUB_STEP_SUMMARY pointing to tmp files, and the test refuses to run if the resolved cwd is not under tmp_path; it never touches the repository test-results/ or reports/ or any path outside tmp_path; decoys live in tmp_path outside the workspace; the test skips if bash or GNU find is unavailable; xdist-safe (own tmp_path per case)",
+        "cases, each asserting artifacts_ok, reason= and the decoy listing plus sha256 (or content) before and after: valid marker with no logs and no links gives artifacts_ok=true and deletes nothing; missing marker gives false; a normal log under test-results/ is withheld and deleted; F1 case a (test-results/ holds a directory named q<LF>.. containing zzz/x.log, decoy <parent>/zzz/x.log); F1 case b (pytestdebug1.log in d<LF>.. elsewhere in the workspace); a deeper escape a<LF>../b<LF>../ with a non-log decoy at <parent>/b; CR-, LF- and CRLF-named logs and symlinks; a symlink under test-results/ to a directory outside the workspace; a symlinked test-results/ or reports/. In every case the decoy is intact; for the CR/LF cases grep -c with a CR is 0 on the captured stdout, the summary file and GITHUB_OUTPUT, and GITHUB_OUTPUT holds exactly one artifacts_ok line and at most one reason= line",
+        "mutation proof by the reviewer in a scratch copy of the repository, not committed: with the three guards replaced by the a2bd03e text (git show a2bd03e:.github/workflows/main.yml and the two others) the F1 and CR cases fail; at HEAD all pass",
+        "make quality passes; the new test passes under plain pytest and under -n 2 (xdist) from tests/regression; collect-only shows the markers; nothing is presented as target coverage; no results.json counts are claimed unless taken from a real run; independent verification by the reviewer on the main checkout; Not executed in CI stated"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/regression/test_artifact_guard.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T11:44:53+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-029",
+      "objective": "OPTIONAL guard hardening after T-026 (T-026 review F2 and F4); may be dropped without release impact. F2: rm -f on a listed relative path follows a symlinked parent component, so a concurrent process running as the runner user that swaps a listed directory for a link between find and rm makes the guard delete outside the workspace (identical on a2bd03e, documented in the guard comment, needs a live same-user process that could delete the files directly; the same exposure probably applies to the rm -rf glob loop). F4: only CR and LF are replaced in the display copies. Sequenced after T-027 (same three workflows) and after T-028 (the regression test must exist so the change is covered).",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-026-cicd-engineer.json",
+        "tests/regression/test_artifact_guard.py",
+        ".github/workflows/main.yml"
+      ],
+      "dependencies": [
+        "T-027",
+        "T-028"
+      ],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-029-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "F4: one helper replaces CR, LF and every other ASCII control character (0x01 to 0x1F and 0x7F, so ESC and TAB too) with a space in all display copies; for names with ESC and TAB in logs and links, stdout, the summary file and GITHUB_OUTPUT hold none of those bytes except the LF line ends the script itself writes; U+0085 and U+2028 are either handled or stated as an unverified runner limit; rm still uses the real names",
+        "F2: either the deletion of listed log files is made race-safe against a listed directory being swapped for a link (for example find -P ... -delete with the same name tests, or another fd-relative form), shown by a swap probe (a shadow rm or a loop that replaces test-results/sub with a link) that leaves the outside file intact, or, if no variant passes every existing dry-run case without regression, the workflows stay unchanged for F2 and the handoff records the evaluation and the residual risk as accepted; the guard comment keeps stating whatever limit remains",
+        "no regression: tests/regression/test_artifact_guard.py passes at HEAD of the task; T-021 guard cases a to h, the T-023 AC3 case and the T-026 AC2 to AC4 cases give the same artifacts_ok and the same post-run listing; main.yml, pr.yml and scheduled-regression.yml carry identical changes; the static check step is not touched",
+        "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T11:44:53+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
