@@ -2151,7 +2151,7 @@
         "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: removing the if: of 'Upload reports and evidence' in one workflow, removing 'id: guard', and pointing a results-only path at test-results/ each fail the wiring test naming file and step; with PATH lacking bash and GITHUB_ACTIONS=true the guard cases fail or error and with the variable unset they skip; breaking the add_logs absolute or .. condition fails case (e); making the first find's failure non-fatal fails case (d). Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
@@ -2182,6 +2182,61 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-030-qa-architect.json"
+        },
+        {
+          "at": "2026-10-30T13:46:32+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on the independent review (quality-reviewer, scratch worktrees, head c713d3a, before 10f6dbd): verdict APPROVE-READY, every AC met, no blocking finding. Evidence: plain pytest 161 passed in 9.32s; -n 2 161 passed in 7.06s; bash unfindable with GITHUB_ACTIONS=true 71 passed + 90 errors (fails, not skips; CI=1 and CI=False also error); same with neither variable 71 passed + 90 skipped; scope = test file, handoff, T-030 register hunk only, no .github edits, 76 old ids kept, 85 new, pytestmark unchanged; make quality passes, review_tests 0 findings; no refusals. Every mutation in the last AC failed as required (missing if on upload in main and scheduled, missing id: guard, results-only path test-results/ x3, add_logs condition broken x3, first find non-fatal, cwd refusals removed incl. -O, plus extra mutants killed). Two Should-fix false-pass gaps in the wiring regexes (tests/regression/test_artifact_guard.py:135-136, confirmed by reading): F1 UPLOAD_GATE suffix accepts '&& true || always()', which ungates an upload; F2 UPLOAD_USES matches only an unquoted bare actions/upload-artifact, so a quoted uses: or /merge hides an ungated upload. The three real workflows are wired correctly today and the AC wording permits both, so neither meets the blocking bar (no secret reaches an artifact or log, nothing destructive; the gap only lets a future wiring regression pass unnoticed). Ruled follow-up task, not rework. Residuals: not run on a GitHub runner; noexec tmp_path not tested; F3-F9 notes accepted with no action (the python -O proof does not discriminate since pytest rewrites asserts; the explicit pytest.fail plus DID NOT RAISE and the AST test are the real proofs)."
+        },
+        {
+          "at": "2026-10-30T13:46:32+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete at c713d3a (pushed); lock tests/regression/test_artifact_guard.py released. Follow-up T-031 registers review F1 and F2 (wiring regex false passes)."
+        }
+      ]
+    },
+    {
+      "id": "T-031",
+      "objective": "Close the two Should-fix findings of the T-030 independent review in the wiring test of tests/regression/test_artifact_guard.py (lines 135-136, UPLOAD_USES and UPLOAD_GATE): both are false passes, the three real workflows are wired correctly today. F1: UPLOAD_GATE accepts a suffix containing ||, so an if: of 'always() && steps.guard.outputs.artifacts_ok == true && true || always()' passes although GitHub evaluates it as (a && b && c) || d and the upload runs ungated. F2: UPLOAD_USES matches only an unquoted bare actions/upload-artifact, so a quoted uses: or actions/upload-artifact/merge@v4 with no gate is not seen as an upload. Test file only: no workflow or guard change. Framework regression test: marker defect DEF-019 as in T-028 and T-030.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-030-qa-architect.json",
+        "tests/regression/test_artifact_guard.py"
+      ],
+      "dependencies": [
+        "T-030"
+      ],
+      "deliverables": [
+        "tests/regression/test_artifact_guard.py",
+        "agents/handoffs/T-031-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "tests/regression/test_artifact_guard.py is the only changed file besides the handoff; pytestmark unchanged; the 161 existing test ids are unchanged (new ids may be added); no time.sleep, no network, no browser fixtures, no PyYAML; .github/ and the guard text are not edited",
+        "F1: an upload step whose if: contains || anywhere is rejected, with a message naming the file and the step; the allowed suffix stays a list of && terms (the real Allure upload keeps '&& steps.allure.outputs.generated == true' and the real results-only upload keeps '&& hashFiles(test-results/results.json) != empty')",
+        "F2: any step whose uses value, after stripping surrounding whitespace and one pair of single or double quotes, contains upload-artifact (case-insensitive; so a quoted form, actions/upload-artifact/merge@v4, an @sha pin and a mixed-case spelling) is treated as an upload step and held to the same gate and ordering rules as today",
+        "synthetic-text tests that spawn no bash, each failing with a message naming the file and the step: gate with '&& true || always()' appended; results-only gate with '|| always()' appended; quoted uses (single and double quotes) with no if:; actions/upload-artifact/merge@v4 with no if:; an @sha pin with no if:; a mixed-case spelling with no if:. A quoted or merge or sha-pinned upload with the correct gate still passes. The three real workflows still pass",
+        "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: on main.yml 'Upload reports and evidence', (i) appending '&& true || always()' to the if: and (ii) removing the if: while quoting the uses: value each fail the wiring test naming file and step. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/regression/test_artifact_guard.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T13:46:50+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
