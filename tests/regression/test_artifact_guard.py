@@ -132,10 +132,19 @@ def _guard_script(workflow: str) -> str:
 
 STEPS_KEY = re.compile(r"^( *)steps: *$")
 KEY_LINE = re.compile(r"^([A-Za-z_][\w-]*):(?: +(.*))?$")
-UPLOAD_USES = re.compile(r"^actions/upload-artifact(?:@\S+)?$")
-UPLOAD_GATE = re.compile(r"^always\(\) && steps\.guard\.outputs\.artifacts_ok (==|!=) 'true'(?: && .+)?$")
+UPLOAD_GATE = re.compile(r"^always\(\) && steps\.guard\.outputs\.artifacts_ok (==|!=) 'true'(?: && (?!.*\|\|).+)?$")
 GUARD_KEYS = {"id": "guard", "if": "always()", "shell": "bash"}
 RESULTS_ONLY_PATH = "test-results/results.json"
+
+
+def _is_upload_uses(uses: str) -> bool:
+    """True when a uses: value names upload-artifact in any spelling: surrounding whitespace and one matching pair of
+    single or double quotes are stripped, then the lowercased value is searched (so /merge, @sha and case count).
+    Only a uses: value goes here, never a step name."""
+    value = uses.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1]
+    return "upload-artifact" in value.lower()
 
 
 @dataclass(frozen=True)
@@ -223,7 +232,7 @@ def _wiring_problems(text: str, source: str) -> list[str]:
             problems.append(f"{where}: step-level line `{key}: {want}` expected, found {found}")
     operators: set[str] = set()
     for step in steps:
-        if not UPLOAD_USES.match(step.keys.get("uses", "")):
+        if not _is_upload_uses(step.keys.get("uses", "")):
             continue
         where = f"{source}: step {step.name!r} (line {step.line})"
         if step.line < guard.line:
@@ -821,6 +830,22 @@ WF_UPLOAD_RESULTS = (
 GOOD_WORKFLOW = WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS
 ALL_NAME, RESULTS_NAME = "Upload reports and evidence", "Upload results.json only (artifacts withheld)"
 ALL_IF = "        if: always() && steps.guard.outputs.artifacts_ok == 'true'\n"
+UPLOAD_V4 = "uses: actions/upload-artifact@v4"
+SHA_PIN = "0123456789abcdef0123456789abcdef01234567"  # 40 hex digits; the check reads text, nothing is fetched
+# Spellings of an upload's uses: value that the check must still treat as an upload (each replaces one uses: line).
+SPELLINGS = {
+    "single-quoted": "uses: 'actions/upload-artifact@v4'",
+    "double-quoted": 'uses: "actions/upload-artifact@v4"',
+    "merge": "uses: actions/upload-artifact/merge@v4",
+    "sha-pinned": f"uses: actions/upload-artifact@{SHA_PIN}",
+    "mixed-case": "uses: Actions/Upload-Artifact@v4",
+}
+
+
+def _workflow_with_released_upload(uses: str, condition: str = ALL_IF) -> str:
+    """The guard, the released upload with only its uses: and if: lines changed, then the results-only upload."""
+    released = WF_UPLOAD_ALL.replace(UPLOAD_V4, uses).replace(ALL_IF, condition)
+    return WF_HEAD + WF_GUARD + released + WF_UPLOAD_RESULTS
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -912,6 +937,48 @@ def test_wiring_check_accepts_a_correct_synthetic_workflow() -> None:
         ),
         pytest.param(WF_HEAD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS, None, "found 0", id="guard-step-missing"),
         pytest.param(WF_HEAD + WF_GUARD + WF_GUARD, None, "found 2", id="guard-step-twice"),
+        pytest.param(
+            GOOD_WORKFLOW.replace(ALL_IF, ALL_IF.removesuffix("\n") + " && true || always()\n"),
+            ALL_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="upload-gate-and-true-or-always",
+        ),
+        pytest.param(
+            WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS.replace("!= 'true'\n", "!= 'true' || always()\n"),
+            RESULTS_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="results-only-gate-with-or-always",
+        ),
+        pytest.param(
+            _workflow_with_released_upload(SPELLINGS["single-quoted"], condition=""),
+            ALL_NAME,
+            "has no if:",
+            id="single-quoted-uses-without-if",
+        ),
+        pytest.param(
+            _workflow_with_released_upload(SPELLINGS["double-quoted"], condition=""),
+            ALL_NAME,
+            "has no if:",
+            id="double-quoted-uses-without-if",
+        ),
+        pytest.param(
+            _workflow_with_released_upload(SPELLINGS["merge"], condition=""),
+            ALL_NAME,
+            "has no if:",
+            id="merge-uses-without-if",
+        ),
+        pytest.param(
+            _workflow_with_released_upload(SPELLINGS["sha-pinned"], condition=""),
+            ALL_NAME,
+            "has no if:",
+            id="sha-pinned-uses-without-if",
+        ),
+        pytest.param(
+            _workflow_with_released_upload(SPELLINGS["mixed-case"], condition=""),
+            ALL_NAME,
+            "has no if:",
+            id="mixed-case-uses-without-if",
+        ),
     ],
 )
 def test_wiring_check_names_the_file_and_the_step(text: str, step: str | None, message: str) -> None:
@@ -919,6 +986,17 @@ def test_wiring_check_names_the_file_and_the_step(text: str, step: str | None, m
     assert hits, f"no problem mentions {message!r}"
     assert all("synthetic.yml" in problem for problem in hits)
     assert step is None or all(repr(step) in problem for problem in hits), f"a problem does not name step {step!r}"
+
+
+@pytest.mark.parametrize("spelling", list(SPELLINGS))
+@pytest.mark.parametrize("upload", ["released", "results-only"])
+def test_wiring_check_accepts_upload_spellings_with_their_gate(upload: str, spelling: str) -> None:
+    """A quoted, merge, sha-pinned or mixed-case upload with its correct gate is still an upload, and it passes."""
+    uses = SPELLINGS[spelling]
+    released = WF_UPLOAD_ALL.replace(UPLOAD_V4, uses) if upload == "released" else WF_UPLOAD_ALL
+    results = WF_UPLOAD_RESULTS.replace(UPLOAD_V4, uses) if upload == "results-only" else WF_UPLOAD_RESULTS
+    problems = _wiring_problems(WF_HEAD + WF_GUARD + released + results, "synthetic.yml")
+    assert problems == [], "\n".join(problems)
 
 
 def test_wiring_parser_reads_step_level_keys_only() -> None:
