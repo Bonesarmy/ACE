@@ -1723,7 +1723,7 @@
         "actionlint exits 0; dry runs by permitted means (independent verification by the reviewer); 'Not executed in CI' stated"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1734,6 +1734,12 @@
         {
           "at": "2026-10-29T23:38:31+00:00",
           "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-10-30T10:58:02+00:00",
+          "status": "ASSIGNED",
           "by": "test-lead",
           "note": ""
         }
