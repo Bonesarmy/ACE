@@ -9,19 +9,29 @@ stdout, the summary or GITHUB_OUTPUT.
 
 Scope: this is a framework regression test of the guard's shell logic (T-023 findings F1 and Q1, fixed in T-026).
 It is not product coverage, and it does not show how the guard behaves on a GitHub runner: Not executed in CI.
-Safety: the guard deletes files, so the runner refuses any cwd that does not resolve below tmp_path; nothing of the
-repository (test-results/, reports/, .github/) is ever a cwd, a target or written. Workflow files are only read.
+Safety: the guard deletes files, so the runner refuses any cwd that does not resolve below tmp_path (an explicit
+pytest.fail, not an assert: python -O must not strip it); nothing of the repository (test-results/, reports/,
+.github/) is ever a cwd, a target or written. Workflow files are only read.
+
+T-030 (review of T-028): on a CI runner (GITHUB_ACTIONS=true, or CI set to anything but '' / '0' / 'false') a missing
+prerequisite fails the guard cases instead of skipping them; the wiring around the guard (id, if, the upload steps'
+conditions, their order) is checked by text in all three workflows; and the cases cover an invalid or symlinked marker,
+the .venv/bin/python branch, a failing find (fail closed) and the add_logs absolute / .. defence. Stubs (a `find`, a
+`.venv/bin/python`) are written below tmp_path only.
 """
 
+import ast
 import hashlib
+import inspect
 import os
 import re
 import shutil
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from difflib import unified_diff
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, NoReturn
 
 import pytest
 
@@ -50,6 +60,13 @@ HEALTHY = {
 }
 LOGS = "log file(s) present (never scrubbed): "
 LINKS = "symbolic link(s) under {}/ (targets are not trusted): "
+MARKER_PATH = "test-results/scrub-complete.json"
+NOT_JSON = f'{MARKER_PATH} is not JSON with "scrub_complete": true'
+ADD_LOGS_REFUSAL = "log file not deleted (absolute or with a .. component): "
+# In a stub body or an expected reason this is replaced by Sandbox.base (the directory that holds the decoys).
+BASE = "@BASE@"
+# The stub .venv/bin/python creates this file in its cwd (the workspace) before it exits: proof that the guard ran it.
+VENV_PROOF = "venv-python-ran"
 
 
 # --- extracting the run block by text -------------------------------------------------------------------------
@@ -99,10 +116,135 @@ def _extract_run_block(text: str, source: str) -> str:
     return "\n".join(dedented) + "\n"
 
 
-def _guard_script(workflow: str) -> str:
+def _workflow_text(workflow: str) -> str:
     path = ROOT / ".github/workflows" / workflow
     assert path.is_file(), f"{path} does not exist"
-    return _extract_run_block(path.read_text(encoding="utf-8"), f".github/workflows/{workflow}")
+    return path.read_text(encoding="utf-8")
+
+
+def _guard_script(workflow: str) -> str:
+    return _extract_run_block(_workflow_text(workflow), f".github/workflows/{workflow}")
+
+
+# --- the wiring around the guard, by text ------------------------------------------------------------------------
+# The run block is only half of the control: the step needs `id: guard` and `if: always()`, and every upload step must
+# be gated on steps.guard.outputs.artifacts_ok. PyYAML is not installed, so the steps are cut out by indentation.
+
+STEPS_KEY = re.compile(r"^( *)steps: *$")
+KEY_LINE = re.compile(r"^([A-Za-z_][\w-]*):(?: +(.*))?$")
+UPLOAD_USES = re.compile(r"^actions/upload-artifact(?:@\S+)?$")
+UPLOAD_GATE = re.compile(r"^always\(\) && steps\.guard\.outputs\.artifacts_ok (==|!=) 'true'(?: && .+)?$")
+GUARD_KEYS = {"id": "guard", "if": "always()", "shell": "bash"}
+RESULTS_ONLY_PATH = "test-results/results.json"
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str  # the step's name, else its uses, else its line number
+    line: int  # 1-based line of the step's "- "
+    keys: dict[str, str]  # step-level keys with their inline value (a block value reads "|" or ">")
+    path: str | None  # the inline value of with.path, if any
+
+
+def _meaningful(line: str) -> bool:
+    return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
+def _inline(value: str | None) -> str:
+    """An inline YAML value without its trailing comment."""
+    return re.sub(r"\s+#.*$", "", value or "").strip()
+
+
+def _parse_step(block: list[str], line_no: int) -> Step:
+    key_indent = _indent(block[0]) + 2  # the column of the first key, after "- "
+    keys: dict[str, str] = {}
+    path: str | None = None
+    section = ""
+    with_indent: int | None = None
+    for offset, raw in enumerate(block):
+        line = " " * key_indent + raw.lstrip()[2:] if offset == 0 else raw
+        if not _meaningful(line):
+            continue
+        indent = _indent(line)
+        if indent == key_indent:
+            found = KEY_LINE.match(line.strip())
+            section = found.group(1) if found else ""
+            if found:
+                keys[section] = _inline(found.group(2))
+            with_indent = None
+        elif section == "with" and indent > key_indent:
+            with_indent = indent if with_indent is None else with_indent
+            found = KEY_LINE.match(line.strip())
+            if indent == with_indent and found and found.group(1) == "path":
+                path = _inline(found.group(2))
+    return Step(keys.get("name") or keys.get("uses") or f"at line {line_no}", line_no, keys, path)
+
+
+def _parse_steps(text: str) -> list[Step]:
+    """Every step of every `steps:` list, in file order. A list item is a line `- ` two columns inside `steps:`."""
+    lines = text.split("\n")
+    steps: list[Step] = []
+    n = 0
+    while n < len(lines):
+        header = STEPS_KEY.match(lines[n])
+        n += 1
+        if header is None:
+            continue
+        parent = len(header.group(1))
+        starts: list[int] = []
+        end = n
+        while end < len(lines):
+            line = lines[end]
+            if _meaningful(line):
+                if _indent(line) <= parent:
+                    break
+                if _indent(line) == parent + 2 and line.lstrip().startswith("- "):
+                    starts.append(end)
+            end += 1
+        for first, last in zip(starts, [*starts[1:], end], strict=True):
+            steps.append(_parse_step(lines[first:last], first + 1))
+        n = end
+    return steps
+
+
+def _wiring_problems(text: str, source: str) -> list[str]:
+    """What is wrong with the guard step and the upload steps of one workflow; each message names the file and step."""
+    steps = _parse_steps(text)
+    guards = [s for s in steps if s.keys.get("name") == STEP_NAME]
+    if len(guards) != 1:
+        return [f"{source}: expected exactly one step named {STEP_NAME!r}, found {len(guards)}"]
+    guard = guards[0]
+    problems: list[str] = []
+    for key, want in GUARD_KEYS.items():
+        got = guard.keys.get(key)
+        if got != want:
+            found = "no such line" if got is None else f"`{key}: {got}`"
+            where = f"{source}: step {guard.name!r} (line {guard.line})"
+            problems.append(f"{where}: step-level line `{key}: {want}` expected, found {found}")
+    operators: set[str] = set()
+    for step in steps:
+        if not UPLOAD_USES.match(step.keys.get("uses", "")):
+            continue
+        where = f"{source}: step {step.name!r} (line {step.line})"
+        if step.line < guard.line:
+            problems.append(f"{where}: an upload step comes before the guard step (line {guard.line})")
+        condition = step.keys.get("if")
+        if condition is None:
+            problems.append(f"{where}: an upload step has no if: (it would run whatever the guard decided)")
+            continue
+        gate = UPLOAD_GATE.match(condition)
+        if gate is None:
+            problems.append(f"{where}: `if: {condition}` is not gated on steps.guard.outputs.artifacts_ok")
+            continue
+        operators.add(gate.group(1))
+        if gate.group(1) == "!=" and step.path != RESULTS_ONLY_PATH:
+            problems.append(
+                f"{where}: a results-only upload needs path exactly {RESULTS_ONLY_PATH}, found {step.path!r}"
+            )
+    for operator, kind in (("==", "released"), ("!=", "withheld, results-only")):
+        if operator not in operators:
+            problems.append(f"{source}: no upload step gated on artifacts_ok {operator} 'true' ({kind})")
+    return problems
 
 
 # --- the sandbox and the runner ---------------------------------------------------------------------------------
@@ -115,6 +257,7 @@ class Sandbox(NamedTuple):
     script: Path
     gh_output: Path
     summary: Path
+    stubs: Path  # directory of a stub `find`; first on PATH for a run that asks for it
 
 
 @dataclass(frozen=True)
@@ -123,10 +266,13 @@ class Case:
 
     name: str
     ok: bool = False  # expected artifacts_ok
-    reason: tuple[str, ...] = ()  # substrings of reason= (CR and LF already shown as a space)
+    reason: tuple[str, ...] = ()  # substrings of reason= (CR and LF already shown as a space; BASE is replaced)
     remove: tuple[str, ...] = ()  # healthy-workspace paths to delete first
     files: tuple[str, ...] = ()  # log files to create (path relative to the workspace)
     links: tuple[tuple[str, str], ...] = ()  # (path in the workspace, target relative to Sandbox.base)
+    marker: str | None = None  # content of test-results/scrub-complete.json instead of the valid marker
+    venv_python: str | None = None  # last lines of a stub .venv/bin/python (it first creates VENV_PROOF in its cwd)
+    find_stub: str | None = None  # body of a stub `find` that is first on PATH for this run (BASE is replaced)
 
 
 def _write(path: Path, content: str) -> None:
@@ -137,7 +283,15 @@ def _write(path: Path, content: str) -> None:
 def _make_sandbox(tmp_path: Path) -> Sandbox:
     """Workspace, decoys and I/O files, all below tmp_path (one tmp_path per test: xdist-safe)."""
     base = tmp_path.resolve() / "case"
-    box = Sandbox(base, base / "ws", base / "outside", base / "io/guard.sh", base / "io/gh_output", base / "io/summary")
+    box = Sandbox(
+        base,
+        base / "ws",
+        base / "outside",
+        base / "io/guard.sh",
+        base / "io/gh_output",
+        base / "io/summary",
+        base / "io/bin",
+    )
     box.ws.mkdir(parents=True)
     box.script.parent.mkdir(parents=True)
     for rel in DECOYS:
@@ -149,9 +303,21 @@ def _make_sandbox(tmp_path: Path) -> Sandbox:
     return box
 
 
-def _build(box: Sandbox, case: Case) -> None:
+def _write_stub(path: Path, bash: str, body: str) -> None:
+    """An executable bash script (callers pass paths below tmp_path only)."""
+    _write(path, f"#!{bash}\n{body}\n")
+    path.chmod(0o755)
+
+
+def _build(box: Sandbox, case: Case, bash: str) -> None:
     for rel, content in HEALTHY.items():
         _write(box.ws / rel, content)
+    if case.marker is not None:
+        _write(box.ws / MARKER_PATH, case.marker)
+    if case.venv_python is not None:
+        _write_stub(box.ws / ".venv/bin/python", bash, f": > {VENV_PROOF}\n{case.venv_python}")
+    if case.find_stub is not None:
+        _write_stub(box.stubs / "find", bash, case.find_stub.replace(BASE, str(box.base)))
     for rel in case.remove:
         victim = box.ws / rel
         if victim.is_dir() and not victim.is_symlink():
@@ -187,16 +353,27 @@ def _snapshot(root: Path, skip: tuple[str, ...] = ()) -> dict[str, str]:
     return snap
 
 
-def _run_guard(bash: str, script: str, box: Sandbox, tmp_path: Path) -> subprocess.CompletedProcess[bytes]:
-    """Run `script` as GitHub runs a bash step. Refuses before anything is written or run if the workspace does
-    not resolve to a directory below tmp_path."""
+def _run_guard(
+    bash: str, script: str, box: Sandbox, tmp_path: Path, stub_dir: Path | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    """Run `script` as GitHub runs a bash step. Refuses (pytest.fail, never an assert: python -O strips those) before
+    anything is written or run if the workspace does not resolve to a directory below tmp_path. A stub directory goes
+    first on PATH and gets the same check; the rest of PATH stays, so the real python3 and tools remain reachable."""
     cwd = box.ws.resolve()
     root = tmp_path.resolve()
-    assert cwd != root, f"refusing to run the guard in {cwd}: that is tmp_path itself"
-    assert cwd.is_relative_to(root), f"refusing to run the guard in {cwd}: it is not below {root}"
+    if cwd == root:
+        pytest.fail(f"refusing to run the guard in {cwd}: that is tmp_path itself", pytrace=False)
+    if not cwd.is_relative_to(root):
+        pytest.fail(f"refusing to run the guard in {cwd}: it is not below {root}", pytrace=False)
+    path = os.environ.get("PATH", os.defpath)
+    if stub_dir is not None:
+        stubs = stub_dir.resolve()
+        if not stubs.is_relative_to(root):
+            pytest.fail(f"refusing to put {stubs} on PATH for the guard: it is not below {root}", pytrace=False)
+        path = f"{stubs}{os.pathsep}{path}"
     box.script.write_text(script, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
-    env |= {"GITHUB_OUTPUT": str(box.gh_output), "GITHUB_STEP_SUMMARY": str(box.summary)}
+    env |= {"GITHUB_OUTPUT": str(box.gh_output), "GITHUB_STEP_SUMMARY": str(box.summary), "PATH": path}
     return subprocess.run(
         [bash, "--noprofile", "--norc", "-eo", "pipefail", str(box.script)],
         cwd=cwd, env=env, capture_output=True, timeout=120, check=False,
@@ -220,26 +397,72 @@ def _assert_scrubbed(ws: Path, case: Case) -> None:
     assert [rel for rel in planted if os.path.lexists(ws / rel)] == [], "planted logs or links were not deleted"
 
 
-@pytest.fixture(scope="module")
-def bash_path() -> str:
-    """bash, once this machine can run the guard faithfully (otherwise the test is skipped)."""
-    if os.name != "posix":
-        pytest.skip("the guard is a bash step of a POSIX runner")
-    bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("bash is not installed")
-    if shutil.which("python3") is None:
-        pytest.skip("python3 is not on PATH: the guard reads the marker with it")
+class Host(NamedTuple):
+    """What this machine offers the guard: lookup results only, so the decision below needs no bash to be tested."""
+
+    posix: bool
+    bash: str | None
+    python3: str | None
+    find: str | None
+    find_is_gnu: bool
+
+
+def _look_up_host() -> Host:
     find = shutil.which("find")
-    if find is None:
-        pytest.skip("find is not installed")
-    version = subprocess.run([find, "--version"], capture_output=True, text=True, timeout=30, check=False)
-    if "GNU findutils" not in version.stdout:
-        pytest.skip("GNU find is required: the guard uses -P, -prune and -print0")
+    gnu = False
+    if find is not None:
+        version = subprocess.run([find, "--version"], capture_output=True, text=True, timeout=30, check=False)
+        gnu = "GNU findutils" in version.stdout
+    return Host(os.name == "posix", shutil.which("bash"), shutil.which("python3"), find, gnu)
+
+
+def _on_ci(env: Mapping[str, str]) -> bool:
+    """GITHUB_ACTIONS is exactly 'true', or CI is set to anything but '' / '0' / 'false' (exact match: CI=False counts
+    as CI, so an odd value fails closed rather than skips)."""
+    return env.get("GITHUB_ACTIONS") == "true" or env.get("CI", "") not in ("", "0", "false")
+
+
+def _stop(env: Mapping[str, str], reason: str) -> NoReturn:
+    """A missing prerequisite: a failure on a CI runner (all three workflows run on ubuntu-latest, which has every
+    prerequisite, so a gap there is a broken runner and the guard cases must not vanish as skips), else a skip."""
+    if _on_ci(env):
+        pytest.fail(f"{reason} (CI is set: the guard regression must run on a runner, not skip)", pytrace=False)
+    pytest.skip(reason)
+
+
+def _require_prerequisites(env: Mapping[str, str], host: Host) -> str:
+    """The path of bash, once this machine can run the guard faithfully; otherwise _stop (fail on CI, else skip)."""
+    if not host.posix:
+        _stop(env, "the guard is a bash step of a POSIX runner")
+    bash = host.bash
+    if bash is None:
+        _stop(env, "bash is not installed")
+    if host.python3 is None:
+        _stop(env, "python3 is not on PATH: the guard reads the marker with it")
+    if host.find is None:
+        _stop(env, "find is not installed")
+    if not host.find_is_gnu:
+        _stop(env, "GNU find is required: the guard uses -P, -prune and -print0")
     return bash
 
 
+@pytest.fixture(scope="module")
+def bash_path() -> str:
+    """bash, once this machine can run the guard faithfully (a skip, or a failure on CI, otherwise)."""
+    return _require_prerequisites(os.environ, _look_up_host())
+
+
 # --- the guard cases --------------------------------------------------------------------------------------------
+
+# A stub `find`: for the search for pytestdebug*.log it prints two NUL-terminated names that real find cannot print
+# with `find -P .` (an absolute path to the decoy BASE/x.log, and one with a .. component to the decoy c.log, which
+# sits next to the workspace). For any other call it prints nothing. It always exits 0.
+ADD_LOGS_STUB = rf"""for arg in "$@"; do
+  if [ "$arg" = 'pytestdebug*.log' ]; then
+    printf '%s\0' '{BASE}/x.log' './../c.log'
+  fi
+done
+exit 0"""
 
 CASES = (
     Case("valid-marker-no-logs-no-links", ok=True),
@@ -324,6 +547,42 @@ CASES = (
         links=(("reports", "outside"),),
         reason=("reports/ is a symbolic link (its target is not trusted)",),
     ),
+    # T-030 (a): a marker that exists but does not say scrub_complete is true (JSON `true` only: 1 is not true).
+    Case("marker-scrub-complete-false", marker='{"scrub_complete": false}\n', reason=(NOT_JSON,)),
+    Case("marker-scrub-complete-1-not-true", marker='{"scrub_complete": 1}\n', reason=(NOT_JSON,)),
+    Case("marker-not-json", marker="scrub complete\n", reason=(NOT_JSON,)),
+    Case("marker-json-not-an-object", marker='["scrub_complete", true]\n', reason=(NOT_JSON,)),
+    # T-030 (b): a symlinked marker counts as missing, even though its target holds a valid marker; only the link goes.
+    Case(
+        "symlinked-marker",
+        remove=(MARKER_PATH,),
+        links=((MARKER_PATH, "outside/scrub-complete.json"),),
+        reason=(f"scrub-complete marker {MARKER_PATH} is missing", LINKS.format("test-results") + MARKER_PATH),
+    ),
+    # T-030 (c): an executable .venv/bin/python in the workspace is used instead of python3; its exit status is the
+    # verdict, and it leaves VENV_PROOF in the workspace (real python3 would read the valid marker as true).
+    Case("venv-python-stub-exits-0", ok=True, venv_python="exit 0"),
+    Case("venv-python-stub-exits-1", venv_python="exit 1", reason=(NOT_JSON,)),
+    # T-030 (d): every find fails (exit 2, no output): fail closed, one reason per search, nothing outside is touched.
+    Case(
+        "find-fails-closed",
+        find_stub="exit 2",
+        reason=(
+            "could not search the workspace for a pytest debug log",
+            "could not search test-results/ for symbolic links",
+            "could not search test-results/ for log files",
+            "could not search reports/ for symbolic links",
+            "could not search reports/ for log files",
+        ),
+    ),
+    # T-030 (e): find lists an absolute path to a decoy log (BASE/x.log) and ./../c.log (the .. component, after the
+    # leading ./ is cut). add_logs must refuse both: no rm of either, a reason instead. Only the search for
+    # pytestdebug*.log lists them; every other find call (the symlink and *.log searches) prints nothing and exits 0.
+    Case(
+        "add-logs-refuses-absolute-and-dotdot-names",
+        find_stub=ADD_LOGS_STUB,
+        reason=(f"{ADD_LOGS_REFUSAL}{BASE}/x.log", f"{ADD_LOGS_REFUSAL}../c.log"),
+    ),
 )
 
 
@@ -346,16 +605,19 @@ def test_guard_run_blocks_are_identical(workflow: str) -> None:
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
 def test_guard_case(case: Case, workflow: str, bash_path: str, tmp_path: Path) -> None:
     box = _make_sandbox(tmp_path)
-    _build(box, case)
+    _build(box, case, bash_path)
     decoys_before = _snapshot(box.base, skip=("ws", "io"))
     ws_before = _snapshot(box.ws)
     assert set(DECOYS) <= set(decoys_before), "the decoy snapshot is incomplete"
 
-    proc = _run_guard(bash_path, _guard_script(workflow), box, tmp_path)
+    proc = _run_guard(bash_path, _guard_script(workflow), box, tmp_path, box.stubs if case.find_stub else None)
     gh_output, summary = box.gh_output.read_bytes(), box.summary.read_bytes()
     out_lines, gh_lines, sum_lines = _lines(proc.stdout), _lines(gh_output), _lines(summary)
 
     assert proc.returncode == 0, proc.stderr.decode("utf-8", errors="replace")
+    proof = (VENV_PROOF,) if case.venv_python is not None else ()
+    for name in proof:
+        assert (box.ws / name).is_file(), "the stub .venv/bin/python never ran: the guard did not prefer it to python3"
     # Same listing and sha256 (or link target) for everything outside the workspace: no decoy, no symlink
     # target was deleted or changed.
     assert _snapshot(box.base, skip=("ws", "io")) == decoys_before
@@ -379,13 +641,17 @@ def test_guard_case(case: Case, workflow: str, bash_path: str, tmp_path: Path) -
         assert gh_lines == ["artifacts_ok=true"]
         assert out_lines == ["artifact guard: scrub-complete marker valid, no log files: artifacts may be uploaded"]
         assert summary == b""
-        assert _snapshot(box.ws) == ws_before, "a workspace with a valid marker and no logs or links lost something"
+        # (the stub python's proof file is the only thing that may have been added)
+        assert _snapshot(box.ws, skip=proof) == ws_before, (
+            "a workspace with a valid marker and no logs or links changed"
+        )
     else:
         assert len(reason_lines) == 1, f"a withheld run writes one reason= line: {gh_lines!r}"
         assert gh_lines == ["artifacts_ok=false", reason_lines[0]]
         reason = reason_lines[0].removeprefix("reason=")
         for part in case.reason:
-            assert part in reason, f"reason= lacks {part!r}: {reason!r}"
+            expected = part.replace(BASE, str(box.base))
+            assert expected in reason, f"reason= lacks {expected!r}: {reason!r}"
         assert f"::warning::artifacts withheld: scrub incomplete: {reason}" in out_lines
         assert f"Reason: {reason}" in sum_lines
         assert all(line.startswith(("::warning::", "::error::", "artifact guard: ")) for line in out_lines)
@@ -403,9 +669,29 @@ def test_runner_refuses_a_workspace_outside_tmp_path(where: str, tmp_path: Path)
     if where == "symlink-out-of-tmp-path":
         cwd.symlink_to(tmp_path.parent)
     box = _make_sandbox(tmp_path)._replace(ws=cwd)
-    with pytest.raises(AssertionError, match="refusing to run the guard"):
+    with pytest.raises(pytest.fail.Exception, match="refusing to run the guard"):
         _run_guard("bash", "exit 0\n", box, tmp_path)
     assert not box.script.exists(), "the script was written although the workspace was refused"
+
+
+@pytest.mark.parametrize("where", ["parent-of-tmp-path", "symlink-out-of-tmp-path"])
+def test_runner_refuses_a_stub_directory_outside_tmp_path(where: str, tmp_path: Path) -> None:
+    """The same check for the directory put first on PATH: stubs live below tmp_path or the run does not start."""
+    stubs = tmp_path.parent if where == "parent-of-tmp-path" else tmp_path / "escape"
+    if where == "symlink-out-of-tmp-path":
+        stubs.symlink_to(tmp_path.parent)
+    box = _make_sandbox(tmp_path)
+    with pytest.raises(pytest.fail.Exception, match="refusing to put"):
+        _run_guard("bash", "exit 0\n", box, tmp_path, stubs)
+    assert not box.script.exists(), "the script was written although the stub directory was refused"
+
+
+def test_runner_refusal_is_an_explicit_call_not_an_assert_statement() -> None:
+    """python -O removes assert statements. The cwd check of _run_guard must therefore be a call (pytest.fail)."""
+    tree = ast.parse(inspect.getsource(_run_guard))
+    assert [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)] == []
+    calls = [ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    assert calls.count("pytest.fail") >= 3, "expected the two cwd refusals and the stub-directory refusal"
 
 
 # --- the extractor itself ---------------------------------------------------------------------------------------
@@ -434,3 +720,212 @@ def test_extractor_fails_with_a_clear_message(text: str, message: str) -> None:
     with pytest.raises(AssertionError, match=message) as failure:
         _extract_run_block(text, "synthetic.yml")
     assert "synthetic.yml" in str(failure.value)
+
+
+# --- the prerequisites: skip off CI, fail on CI (no bash needed; these always run) ----------------------------------
+
+FULL_HOST = Host(posix=True, bash="/usr/bin/bash", python3="/usr/bin/python3", find="/usr/bin/find", find_is_gnu=True)
+# gap id -> (a host with exactly that prerequisite missing, the reason a skip must carry)
+GAPS = {
+    "not-posix": (FULL_HOST._replace(posix=False), "the guard is a bash step of a POSIX runner"),
+    "no-bash": (FULL_HOST._replace(bash=None), "bash is not installed"),
+    "no-python3": (FULL_HOST._replace(python3=None), "python3 is not on PATH: the guard reads the marker with it"),
+    "no-find": (FULL_HOST._replace(find=None, find_is_gnu=False), "find is not installed"),
+    "find-not-gnu": (
+        FULL_HOST._replace(find_is_gnu=False),
+        "GNU find is required: the guard uses -P, -prune and -print0",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        pytest.param({"GITHUB_ACTIONS": "true"}, True, id="github-actions-true"),
+        pytest.param({"CI": "true"}, True, id="ci-true"),
+        pytest.param({"CI": "1"}, True, id="ci-1"),
+        pytest.param({"CI": "yes"}, True, id="ci-yes"),
+        pytest.param({"GITHUB_ACTIONS": "true", "CI": "false"}, True, id="github-actions-true-wins-over-ci-false"),
+        pytest.param({"GITHUB_ACTIONS": "false", "CI": "1"}, True, id="ci-1-wins-over-github-actions-false"),
+        pytest.param({}, False, id="neither-set"),
+        pytest.param({"CI": ""}, False, id="ci-empty"),
+        pytest.param({"CI": "0"}, False, id="ci-0"),
+        pytest.param({"CI": "false"}, False, id="ci-false"),
+        pytest.param({"GITHUB_ACTIONS": "false"}, False, id="github-actions-false"),
+        pytest.param({"GITHUB_ACTIONS": ""}, False, id="github-actions-empty"),
+    ],
+)
+def test_ci_is_detected_from_github_actions_or_ci(env: dict[str, str], expected: bool) -> None:
+    assert _on_ci(env) is expected
+
+
+@pytest.mark.parametrize("env", [{"GITHUB_ACTIONS": "true"}, {"CI": "1"}], ids=["github-actions-true", "ci-1"])
+@pytest.mark.parametrize("gap", GAPS)
+def test_a_missing_prerequisite_fails_on_ci(gap: str, env: dict[str, str]) -> None:
+    host, reason = GAPS[gap]
+    with pytest.raises(pytest.fail.Exception) as outcome:
+        _require_prerequisites(env, host)
+    assert reason in str(outcome.value), "the failure must carry the reason of the gap"
+
+
+@pytest.mark.parametrize("env", [{}, {"CI": "false"}], ids=["ci-unset", "ci-false"])
+@pytest.mark.parametrize("gap", GAPS)
+def test_a_missing_prerequisite_still_skips_off_ci(gap: str, env: dict[str, str]) -> None:
+    host, reason = GAPS[gap]
+    with pytest.raises(pytest.skip.Exception) as outcome:
+        _require_prerequisites(env, host)
+    assert str(outcome.value) == reason
+
+
+@pytest.mark.parametrize("env", [{}, {"GITHUB_ACTIONS": "true"}], ids=["ci-unset", "github-actions-true"])
+def test_a_complete_host_gets_bash_on_and_off_ci(env: dict[str, str]) -> None:
+    assert _require_prerequisites(env, FULL_HOST) == "/usr/bin/bash"
+
+
+def test_the_first_missing_prerequisite_is_the_one_reported() -> None:
+    nothing = Host(posix=True, bash=None, python3=None, find=None, find_is_gnu=False)
+    with pytest.raises(pytest.skip.Exception) as outcome:
+        _require_prerequisites({}, nothing)
+    assert str(outcome.value) == "bash is not installed"
+
+
+# --- the wiring around the guard, by text -----------------------------------------------------------------------
+
+WF_HEAD = "jobs:\n  regression:\n    steps:\n      - uses: actions/checkout@v4\n"
+WF_GUARD = (
+    f"      - name: {STEP_NAME}\n"
+    "        id: guard\n"
+    "        if: always()\n"
+    "        shell: bash\n"
+    "        run: |\n"
+    "          echo guard\n"
+)
+WF_UPLOAD_ALL = (
+    "      - name: Upload reports and evidence\n"
+    "        if: always() && steps.guard.outputs.artifacts_ok == 'true'\n"
+    "        uses: actions/upload-artifact@v4\n"
+    "        with:\n"
+    "          name: all\n"
+    "          path: |\n"
+    "            reports/\n"
+    "            test-results/\n"
+)
+WF_UPLOAD_RESULTS = (
+    "      - name: Upload results.json only (artifacts withheld)\n"
+    "        if: always() && steps.guard.outputs.artifacts_ok != 'true'\n"
+    "        uses: actions/upload-artifact@v4\n"
+    "        with:\n"
+    "          name: results-only\n"
+    f"          path: {RESULTS_ONLY_PATH}\n"
+)
+GOOD_WORKFLOW = WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS
+ALL_NAME, RESULTS_NAME = "Upload reports and evidence", "Upload results.json only (artifacts withheld)"
+ALL_IF = "        if: always() && steps.guard.outputs.artifacts_ok == 'true'\n"
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_guard_wiring_in_workflow(workflow: str) -> None:
+    problems = _wiring_problems(_workflow_text(workflow), f".github/workflows/{workflow}")
+    assert problems == [], "\n".join(problems)
+
+
+def test_wiring_check_accepts_a_correct_synthetic_workflow() -> None:
+    problems = _wiring_problems(GOOD_WORKFLOW, "synthetic.yml")
+    assert problems == [], "the baseline of the mutants below must itself be clean"
+
+
+@pytest.mark.parametrize(
+    ("text", "step", "message"),
+    [
+        pytest.param(
+            GOOD_WORKFLOW.replace("        id: guard\n", ""),
+            STEP_NAME,
+            "step-level line `id: guard`",
+            id="guard-without-id",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace("        id: guard\n", "        env:\n          id: guard\n"),
+            STEP_NAME,
+            "step-level line `id: guard`",
+            id="guard-id-only-nested-in-env",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace("        if: always()\n        shell", "        if: success()\n        shell"),
+            STEP_NAME,
+            "step-level line `if: always()`",
+            id="guard-without-always",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace("        shell: bash\n", ""),
+            STEP_NAME,
+            "step-level line `shell: bash`",
+            id="guard-without-shell-bash",
+        ),
+        pytest.param(GOOD_WORKFLOW.replace(ALL_IF, ""), ALL_NAME, "has no if:", id="upload-without-if"),
+        pytest.param(
+            GOOD_WORKFLOW.replace(ALL_IF, "        if: always()\n"),
+            ALL_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="upload-without-guard-condition",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace(ALL_IF, "        if: steps.guard.outputs.artifacts_ok == 'true'\n"),
+            ALL_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="upload-gate-without-always",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace(ALL_IF, ALL_IF.removesuffix("\n") + " || github.event_name == 'push'\n"),
+            ALL_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="upload-gate-widened-with-or",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace(f"path: {RESULTS_ONLY_PATH}", "path: test-results/"),
+            RESULTS_NAME,
+            f"path exactly {RESULTS_ONLY_PATH}",
+            id="results-only-upload-with-another-path",
+        ),
+        pytest.param(
+            GOOD_WORKFLOW.replace(f"path: {RESULTS_ONLY_PATH}", "path: |\n            test-results/results.json"),
+            RESULTS_NAME,
+            f"path exactly {RESULTS_ONLY_PATH}",
+            id="results-only-upload-with-a-block-path",
+        ),
+        pytest.param(
+            WF_HEAD + WF_UPLOAD_ALL + WF_GUARD + WF_UPLOAD_RESULTS,
+            ALL_NAME,
+            "comes before the guard step",
+            id="upload-before-the-guard",
+        ),
+        pytest.param(
+            WF_HEAD + WF_GUARD + WF_UPLOAD_ALL,
+            None,
+            "no upload step gated on artifacts_ok != 'true'",
+            id="no-results-only-upload",
+        ),
+        pytest.param(
+            WF_HEAD + WF_GUARD + WF_UPLOAD_RESULTS,
+            None,
+            "no upload step gated on artifacts_ok == 'true'",
+            id="no-released-upload",
+        ),
+        pytest.param(WF_HEAD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS, None, "found 0", id="guard-step-missing"),
+        pytest.param(WF_HEAD + WF_GUARD + WF_GUARD, None, "found 2", id="guard-step-twice"),
+    ],
+)
+def test_wiring_check_names_the_file_and_the_step(text: str, step: str | None, message: str) -> None:
+    hits = [problem for problem in _wiring_problems(text, "synthetic.yml") if message in problem]
+    assert hits, f"no problem mentions {message!r}"
+    assert all("synthetic.yml" in problem for problem in hits)
+    assert step is None or all(repr(step) in problem for problem in hits), f"a problem does not name step {step!r}"
+
+
+def test_wiring_parser_reads_step_level_keys_only() -> None:
+    steps = _parse_steps(GOOD_WORKFLOW)
+    assert [s.name for s in steps] == ["actions/checkout@v4", STEP_NAME, ALL_NAME, RESULTS_NAME]
+    guard, upload_all, upload_results = steps[1:]
+    assert (guard.keys["id"], guard.keys["if"], guard.keys["shell"]) == ("guard", "always()", "bash")
+    assert upload_all.keys["uses"] == "actions/upload-artifact@v4"
+    assert (upload_all.path, upload_results.path) == ("|", RESULTS_ONLY_PATH), "with.path is read, a block shows as |"
+    assert upload_all.keys["name"] == ALL_NAME, "with: name: all must not replace the step's own name"
