@@ -1979,13 +1979,15 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
         ".github/workflows/scheduled-regression.yml"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-027-cicd-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T11:17:50+00:00",
@@ -1998,6 +2000,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to cicd-engineer (Sonnet) on the user's instruction (go on T-027). Lock: .github/workflows/main.yml, pr.yml, scheduled-regression.yml; T-026 is COMPLETE; T-029 (same files) is BACKLOG and depends on T-027, no other open task holds these files. Before commit: the assignment commit substituted by the orchestrator."
+        },
+        {
+          "at": "2026-10-30T21:30:08+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cicd-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-10-30T21:33:41+00:00",
+          "status": "REVIEW",
+          "by": "cicd-engineer",
+          "note": "handoff agents/handoffs/T-027-cicd-engineer.json"
         }
       ]
     },

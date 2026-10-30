@@ -53,8 +53,10 @@ jobs:
           # comments are blanked first, so line numbers still match the file. The step fails when, on code lines:
           #   - the fixed text of the refusal step's grep pattern, or of its ::error:: message, is missing;
           #   - the pattern line does not come before the first .venv/bin/pytest line;
-          #   - the word secrets appears (any case), or vars is used as a context (vars followed by . [ ) , } or the
-          #     end of the line);
+          #   - the word secrets appears (any case), or a stand-alone vars token appears (vars with no letter, digit or
+          #     underscore directly before or after it, so vars.X, toJSON(vars), vars == x, vars || y and a bare vars
+          #     all match, while canvars and my_vars_list do not). A trailing comment naming vars, or any other word in
+          #     this list, trips the check by design, because only whole-line comments are blanked;
           #   - an environment: key appears (a GitHub environment can supply its own variables and secrets);
           #   - continue-on-error appears in any form (list item, space before the colon, quoted, flow style);
           #   - the refusal step itself has an if: key (it could be skipped);
@@ -94,14 +96,17 @@ jobs:
             fi
           }
           must_be_absent "a secrets reference" 'secrets'
-          must_be_absent "a vars context reference" '(^|[^[:alnum:]_])vars[[:space:]]*(\.|\[|\)|,|[}]|$)'
+          must_be_absent "a vars context reference" '(^|[^[:alnum:]_])vars([^[:alnum:]_]|$)'
           must_be_absent "an environment key" "^[[:space:]-]*[\"']?environment[\"']?[[:space:]]*:"
           must_be_absent "continue-on-error" 'continue-on-error'
           if is_num "$guard_line"; then
             # The refusal step = from the last list item (step) start at or before the pattern line up to the line
-            # before the next list item start (or the end of the file). awk prints "first last" (line numbers).
+            # before the first non-blank code line after the pattern line whose indentation is not greater than that
+            # start line's (the next step, a following job or a top-level key), or to the end of the file. Blank lines
+            # (blanked comments included) are skipped. awk prints "first last" (line numbers).
             range=$(awk -v g="$guard_line" '
-              /^[[:space:]]*-[[:space:]]+[^[:space:]]+[[:space:]]*:/ { if (NR > g) { if (e == "") e = NR - 1 } else s = NR }
+              NR <= g && /^[[:space:]]*-[[:space:]]+[^[:space:]]+[[:space:]]*:/ { s = NR; match($0, /^ */); si = RLENGTH }
+              NR > g && e == "" && /[^[:space:]]/ { match($0, /^ */); if (RLENGTH <= si) e = NR - 1 }
               END { if (e == "") e = NR; print s, e }' <<< "$code") || range=""
             first=""
             last=""
@@ -126,7 +131,7 @@ jobs:
             echo "::error::visual-baselines.yml is no longer demo-only:$problems"
             exit 1
           fi
-          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, vars, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step"
+          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, stand-alone vars token, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step (a trailing comment naming one of these words trips the check by design: only whole-line comments are blanked)"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
