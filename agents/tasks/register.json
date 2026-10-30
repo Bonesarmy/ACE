@@ -1841,7 +1841,7 @@
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
         "make quality passes; collect-only lists the test with both markers",
-        "docs/defect-register.md logs the next free DEF id (DEF-019 at the time of writing): the Artifact guard deleted arbitrary files above the workspace, not only .log names (every LF-separated segment of a listed path was passed to rm -f; the T-026 review case deep deleted a non-log file at <parent>/b on a2bd03e), when a directory name contained a line feed (newline-split debug_logs list fed to rm -f); found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae; fixed by T-026 (commit 990c034: the decoy was deleted on a0b55ae and intact on 990c034); High (framework, CI safety); state the known residual (a concurrent same-user process swapping a listed directory for a symlink between find and rm: T-026 review F2, not new, documented in the guard comment, optional hardening T-029); cite the T-026 handoff, its reviewer dry run and, once T-028 is complete, tests/regression/test_artifact_guard.py for the retest"
+        "docs/defect-register.md logs the id DEF-019 exactly (tests/regression/test_artifact_guard.py, T-028 COMPLETE at bb5a906, already carries pytest.mark.defect DEF-019 and collection does not validate the id; T-025 does not lock that file, so if DEF-019 has been taken by another defect by then, use the next free id and record an OPEN QUESTION that the marker needs a new task): the Artifact guard deleted arbitrary files above the workspace, not only .log names (every LF-separated segment of a listed path was passed to rm -f; the T-026 review case deep deleted a non-log file at <parent>/b on a2bd03e), when a directory name contained a line feed (newline-split debug_logs list fed to rm -f); found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae; fixed by T-026 (commit 990c034: the decoy was deleted on a0b55ae and intact on 990c034); High (framework, CI safety); state the known residual (a concurrent same-user process swapping a listed directory for a symlink between find and rm: T-026 review F2, not new, documented in the guard comment, optional hardening T-029); cite the T-026 handoff, its reviewer dry run and, once T-028 is complete, tests/regression/test_artifact_guard.py for the retest"
       ],
       "priority": "P3",
       "status": "BACKLOG",
@@ -2025,7 +2025,7 @@
         "make quality passes; the new test passes under plain pytest and under -n 2 (xdist) from tests/regression; collect-only shows the markers; nothing is presented as target coverage; no results.json counts are claimed unless taken from a real run; independent verification by the reviewer on the main checkout; Not executed in CI stated"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
@@ -2056,6 +2056,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-028-qa-architect.json"
+        },
+        {
+          "at": "2026-10-30T12:48:19+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on the independent review (Sonnet quality-reviewer, scratch worktrees, head bb5a906 vs e3ce9f4): AC1 structure PASS (3 files in the diff: test, handoff, T-028 register hunk; 76 items carry regression + defect DEF-019; no sleep/network/yaml/chdir/monkeypatch; deleting the guard step fails 23 tests with a clear message). AC2 safety PASS (every guard run is bash --noprofile --norc with cwd under tmp_path; with the cwd asserts removed the 3 refusal tests fail DID NOT RAISE). AC3 cases PASS (76 passed plain 6.16s, 76 passed with -n 2 5.62s, tests/regression -n 2: 339 passed, no skips; run in a scratch worktree on Linux as root). AC4 mutation PASS (a2bd03e guards in the three workflows: 45 failed, 31 passed; F1a/F1b/deeper-escape fail on the decoy listing, 7 CR/CRLF cases fail 'stdout holds a CR', 3 LF cases fail ZZINJECT; the cases the old guard handled correctly pass; HEAD mutations fail as expected). AC5 PASS (make quality exit 0 on the main checkout; collect-only -m 'regression and defect' collects 76; 'Not executed in CI' stated; no results.json counts claimed). No blocking findings. Blocking bar (secrets to artifacts/logs, destructive outside workspace) not met by any of the 8 findings; follow-ups ruled separately (T-030 new, T-025 AC clarified). Residuals: not run on a GitHub runner; find/rm races not covered; symlink-following sensitivity proven by reading and snapshot only (the reviewer's symlink-following mutation was REFUSED by the sandbox and stopped, so that evidence is 'not executed'). Author conduct: handoff discloses its sandbox refusals and that no test body was run by the author; consistent with the T-028 sandbox ruling."
+        },
+        {
+          "at": "2026-10-30T12:48:22+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete at bb5a906 (pushed); lock tests/regression/test_artifact_guard.py released. Follow-ups from the review: finding 1, 3, 4, 6 registered as T-030 (same file); finding 2 already covered by T-025 AC (DEF-019, ID pinned by this task's marker); findings 5, 7, 8 accepted with no task."
         }
       ]
     },
@@ -2076,7 +2088,8 @@
       ],
       "dependencies": [
         "T-027",
-        "T-028"
+        "T-028",
+        "T-030"
       ],
       "deliverables": [
         ".github/workflows/main.yml",
@@ -2101,6 +2114,51 @@
       "history": [
         {
           "at": "2026-10-30T11:44:53+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-030",
+      "objective": "Close the T-028 independent review follow-ups (findings 1, 3, 4, 6) in the Artifact guard regression test: (1) 63 of the 76 tests silently skip when bash, GNU find or python3 is missing, even on a CI runner, so the security regression could vanish without a red run; (3) the workflow identity test compares only the run: blocks, not the wiring that makes the guard effective (id: guard, if: always(), the upload steps gated on steps.guard.outputs.artifacts_ok); (4) guard branches with no case (invalid or symlinked marker, .venv/bin/python branch, fail-closed when find fails, add_logs absolute or .. defence); (6) the tmp_path refusal uses assert, which python -O strips. Test file only: no workflow or guard change. Framework regression test: marker defect DEF-019 as in T-028.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "qa-architect",
+      "inputs": [
+        "agents/handoffs/T-028-qa-architect.json",
+        ".github/workflows/main.yml",
+        "tests/regression/test_artifact_guard.py"
+      ],
+      "dependencies": [
+        "T-028"
+      ],
+      "deliverables": [
+        "tests/regression/test_artifact_guard.py",
+        "agents/handoffs/T-030-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "tests/regression/test_artifact_guard.py is the only changed file besides the handoff; the module keeps pytestmark regression plus defect DEF-019; the 76 existing test names are unchanged; no time.sleep, no network, no browser fixtures, no PyYAML; .github/ and the guard text are not edited",
+        "Finding 1: the prerequisite check (POSIX, bash, python3, GNU find) calls pytest.fail instead of pytest.skip when GITHUB_ACTIONS is 'true' or CI is a non-empty value other than '0' or 'false' (all three workflows run on ubuntu-latest); with neither variable set each missing prerequisite still skips with its present reason. The decision is a small function of (environment mapping, tool lookup results), covered by tests that spawn no bash and always run: for every missing prerequisite, CI set gives a failure and CI unset gives a skip. A host without bash and with GITHUB_ACTIONS=true therefore reports failures or errors, not 63 skips",
+        "Finding 3: a text-based wiring test (no PyYAML), parametrized over main.yml, pr.yml and scheduled-regression.yml (visual-baselines.yml is out of scope: it has its own static check), asserts: the 'Artifact guard (scrub-complete marker)' step has the step-level lines 'id: guard', 'if: always()' and 'shell: bash'; every step that uses actions/upload-artifact has an if: starting 'always() && steps.guard.outputs.artifacts_ok' followed by == 'true' or != 'true'; each workflow has at least one upload of each kind; every != 'true' upload has path exactly test-results/results.json; every upload step comes after the guard step. Extractor-style tests on synthetic text (no bash) show that a missing id, a missing if on an upload step, an upload step with no guard condition, a results-only step with another path, and an upload before the guard each fail with a message naming the file and the step. The three real workflows pass",
+        "Finding 4: new guard cases, each run against all three workflows with the existing checks (exit 0, decoy listing intact before and after, no CR byte, exactly one artifacts_ok line, at most one reason= line, planted paths scrubbed): (a) marker present but invalid (scrub_complete false, not JSON, JSON that is not an object) gives false with the reason 'is not JSON with'; (b) a symlinked marker gives false with the reason 'is missing'; (c) the .venv/bin/python branch: an executable stub .venv/bin/python in the workspace is used in preference to python3, and writes a file in the workspace proving it ran (stub exit 0 gives true, stub exit 1 gives false with 'is not JSON with'); (d) fail-closed on find: a stub find first on PATH, under tmp_path, that exits 2 gives false with the reasons 'could not search the workspace for a pytest debug log', 'could not search test-results/ for log files' and 'could not search test-results/ for symbolic links', and nothing outside the workspace changes; (e) the add_logs defence: a stub find that prints an absolute path to a decoy log under tmp_path and a path with a .. component (it may branch on its arguments) gives false with 'log file not deleted (absolute or with a .. component)' and both decoys intact. Stubs live under tmp_path only; the cwd refusal applies to every run",
+        "Finding 6: the tmp_path refusal in _run_guard is an explicit raise or pytest.fail, not an assert, so it holds under python -O; test_runner_refuses_a_workspace_outside_tmp_path (3 cases) still passes and fails if the check is removed. Findings 5, 7 and 8 of the review are accepted with no change",
+        "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: removing the if: of 'Upload reports and evidence' in one workflow, removing 'id: guard', and pointing a results-only path at test-results/ each fail the wiring test naming file and step; with PATH lacking bash and GITHUB_ACTIONS=true the guard cases fail or error and with the variable unset they skip; breaking the add_logs absolute or .. condition fails case (e); making the first find's failure non-fatal fails case (d). Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/regression/test_artifact_guard.py"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T12:49:42+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
