@@ -54,10 +54,13 @@ jobs:
           # comments are blanked first, so line numbers still match the file. The step fails when, on code lines:
           #   - the fixed text of the refusal step's grep pattern, or of its ::error:: message, is missing;
           #   - the pattern line does not come before the first .venv/bin/pytest line;
-          #   - the word secrets appears (any case), or vars is used as a context (vars followed by . [ ) or });
+          #   - the word secrets appears (any case), or vars is used as a context (vars followed by . [ ) , } or the
+          #     end of the line);
           #   - an environment: key appears (a GitHub environment can supply its own variables and secrets);
           #   - continue-on-error appears in any form (list item, space before the colon, quoted, flow style);
-          #   - the refusal step itself has an if: key (it could be skipped).
+          #   - the refusal step itself has an if: key (it could be skipped);
+          #   - BASE_URL, STANDARD_ or ADMIN_ (any case) appears anywhere outside the refusal step, as a key or a
+          #     value (for example a literal BASE_URL or STANDARD_PASSWORD in the env of the pytest step).
           # grep exit 1 = no match; for the "must be absent" checks exit 0 (match) or 2 (error) fails the step.
           set -euo pipefail
           vb=.github/workflows/visual-baselines.yml
@@ -82,35 +85,49 @@ jobs:
           elif is_num "$guard_line" && [ "$guard_line" -ge "$pytest_line" ]; then
             problems="$problems [the refusal pattern does not come before the first pytest invocation]"
           fi
-          # must_be_absent LABEL ERE: records a problem unless the case-insensitive ERE matches no code line (rc 1).
+          # must_be_absent LABEL ERE [TEXT]: records a problem unless the case-insensitive ERE matches no line of
+          # TEXT (default: all code lines) (grep rc 1).
           must_be_absent() {
             local rc=0
-            grep -niE -e "$2" <<< "$code" || rc=$?
+            grep -niE -e "$2" <<< "${3-$code}" || rc=$?
             if [ "$rc" -ne 1 ]; then
               problems="$problems [$1 (matching lines above) or grep failed (exit $rc)]"
             fi
           }
           must_be_absent "a secrets reference" 'secrets'
-          must_be_absent "a vars context reference" '(^|[^[:alnum:]_])vars[[:space:]]*(\.|\[|\)|[}])'
+          must_be_absent "a vars context reference" '(^|[^[:alnum:]_])vars[[:space:]]*(\.|\[|\)|,|[}]|$)'
           must_be_absent "an environment key" "^[[:space:]-]*[\"']?environment[\"']?[[:space:]]*:"
           must_be_absent "continue-on-error" 'continue-on-error'
           if is_num "$guard_line"; then
-            # The guard step = from the last list item (step) start at or before the pattern line up to the next one.
-            step=$(awk -v g="$guard_line" '
-              /^[[:space:]]*-[[:space:]]+[^[:space:]]+[[:space:]]*:/ { if (NR > g) exit; buf = "" }
-              { buf = buf $0 "\n" }
-              END { printf "%s", buf }' <<< "$code") || step=""
+            # The refusal step = from the last list item (step) start at or before the pattern line up to the line
+            # before the next list item start (or the end of the file). awk prints "first last" (line numbers).
+            range=$(awk -v g="$guard_line" '
+              /^[[:space:]]*-[[:space:]]+[^[:space:]]+[[:space:]]*:/ { if (NR > g) { if (e == "") e = NR - 1 } else s = NR }
+              END { if (e == "") e = NR; print s, e }' <<< "$code") || range=""
+            first=""
+            last=""
+            read -r first last <<< "$range" || true
+            step=""
+            outside=""
+            if is_num "$first" && is_num "$last" && [ "$first" -le "$guard_line" ] && [ "$last" -ge "$guard_line" ]; then
+              step=$(sed -n -e "${first},${last}p" <<< "$code")
+              # Same lines with the refusal step blanked, so line numbers still match the file.
+              outside=$(sed -e "${first},${last}s/.*//" <<< "$code")
+            fi
             rc=0
             grep -nE -e "^[[:space:]-]*[\"']?if[\"']?[[:space:]]*:" <<< "$step" || rc=$?
             if [ "$rc" -ne 1 ] || [ -z "$step" ]; then
               problems="$problems [the refusal step has an if: key (lines above, numbered within the step) or could not be extracted (grep exit $rc)]"
+            fi
+            if [ -n "$step" ]; then
+              must_be_absent "BASE_URL, STANDARD_ or ADMIN_ outside the refusal step" 'BASE_URL|STANDARD_|ADMIN_' "$outside"
             fi
           fi
           if [ -n "$problems" ]; then
             echo "::error::visual-baselines.yml is no longer demo-only:$problems"
             exit 1
           fi
-          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, vars, environment: or continue-on-error"
+          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, vars, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -289,7 +306,11 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "artifacts_ok=false" >> "$GITHUB_OUTPUT"
-          echo "reason=$reasons" >> "$GITHUB_OUTPUT"
+          # The output file is line oriented: no raw CR or LF may reach the value (a line break would end it and could
+          # start a second output). Both are replaced with a space.
+          reason_out=${reasons//$'\r'/ }
+          reason_out=${reason_out//$'\n'/ }
+          echo "reason=$reason_out" >> "$GITHUB_OUTPUT"
           exit 0
       - uses: actions/setup-java@v4
         if: always() && steps.guard.outputs.artifacts_ok == 'true'
