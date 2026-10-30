@@ -281,7 +281,8 @@
       "objective": "Run cross-browser matrix chromium/firefox/webkit",
       "requirements": [
         "REQ-NFR-RESP-01",
-        "REQ-NFR-VIS-01"
+        "REQ-NFR-VIS-01",
+        "REQ-NFR-RESP-02"
       ],
       "risks": [
         "RSK-12"
@@ -409,7 +410,10 @@
         "REQ-NFR-A11Y-01",
         "REQ-API-02",
         "REQ-API-03",
-        "REQ-NFR-RESP-02"
+        "REQ-NFR-RESP-02",
+        "REQ-NFR-SEC-01",
+        "REQ-NFR-SEC-02",
+        "REQ-API-05"
       ],
       "risks": [
         "RSK-03",
@@ -1774,23 +1778,32 @@
     },
     {
       "id": "T-025",
-      "objective": "Records reconciliation from the T-005/T-007 reviews: ENV-001/002 status with evidence, stale agents/README.md, malformed coverage-matrix row, and a req marker on the concurrency smoke test (F5, F7)",
+      "objective": "Records and traceability reconciliation after the T-005/T-007 reviews: ENV-001/002 status, stale 208/96/'all three browsers' claims in docs, agents/README.md, malformed coverage-matrix row, missing req/risk markers, and the test_product_grid_adapts context leak (T-005/T-007 review findings)",
       "requirements": [],
       "risks": [],
       "agent": "defect-analyst",
       "inputs": [],
-      "dependencies": [],
+      "dependencies": [
+        "T-005",
+        "T-007"
+      ],
       "deliverables": [
         "docs/defect-register.md",
         "agents/README.md",
         "docs/coverage-matrix.md",
         "tests/regression/test_performance_observations.py",
+        "README.md",
+        "docs/execution-report.md",
+        "docs/risk-register.md",
+        "tests/api/test_items_api.py",
+        "tests/responsive/test_responsive.py",
         "agents/handoffs/T-025-defect-analyst.json"
       ],
       "acceptance_criteria": [
         "ENV-001 and ENV-002 status reflect the evidence (e.g. resolved on the CI runner per run 40629495492, still open in the sandbox), citing real runs or files; no other rows changed",
         "agents/README.md describes the current task/handoff process and register; every coverage-matrix row has the header's cell count (if the matrix is generated, fix it by regenerating, or record an OPEN QUESTION about the generator)",
-        "test_concurrent_api_demo_smoke carries @pytest.mark.req('REQ-NFR-PERF-01') in addition to risk('RSK-14'); no other test change",
+        "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
+        "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
         "make quality passes; collect-only lists the test with both markers"
       ],
       "priority": "P3",
@@ -1799,7 +1812,12 @@
         "docs/defect-register.md",
         "agents/README.md",
         "docs/coverage-matrix.md",
-        "tests/regression/test_performance_observations.py"
+        "tests/regression/test_performance_observations.py",
+        "README.md",
+        "docs/execution-report.md",
+        "docs/risk-register.md",
+        "tests/api/test_items_api.py",
+        "tests/responsive/test_responsive.py"
       ],
       "handoffs": [],
       "history": [
