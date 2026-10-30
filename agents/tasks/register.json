@@ -1979,7 +1979,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -2012,6 +2012,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-027-cicd-engineer.json"
+        },
+        {
+          "at": "2026-10-30T21:46:12+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Independent review at 1861b20: APPROVE-READY, no Blocking finding; 1152 dry runs over 192 cases, actionlint rc=0, make quality rc=0, guard test 178 pass plain and -n 2, hunks identical in the three workflows (re-checked: same diff hash). All 5 ACs met. F1 (header/success message overreach for environment:/if:, an overreach inherited from the AC3 wording) and F2 (stale label) folded into T-029 as a wording criterion; F3-F6 accepted as notes (fail-closed by design, contrived, or improvement). Runner awk unverified (mawk 1.3.4 on host); the quality job in the user's CI run is its first real check. Not executed in CI."
+        },
+        {
+          "at": "2026-10-30T21:46:12+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Lock released. Follow-ups: T-029 now carries the F1/F2 wording criterion (droppable as a whole; if dropped they stand as accepted notes)."
         }
       ]
     },
@@ -2093,7 +2105,7 @@
     },
     {
       "id": "T-029",
-      "objective": "OPTIONAL guard hardening after T-026 (T-026 review F2 and F4); may be dropped without release impact. F2: rm -f on a listed relative path follows a symlinked parent component, so a concurrent process running as the runner user that swaps a listed directory for a link between find and rm makes the guard delete outside the workspace (identical on a2bd03e, documented in the guard comment, needs a live same-user process that could delete the files directly; the same exposure probably applies to the rm -rf glob loop). F4: only CR and LF are replaced in the display copies. Sequenced after T-027 (same three workflows) and after T-028 (the regression test must exist so the change is covered).",
+      "objective": "OPTIONAL guard hardening after T-026 (T-026 review F2 and F4); may be dropped without release impact. F2: rm -f on a listed relative path follows a symlinked parent component, so a concurrent process running as the runner user that swaps a listed directory for a link between find and rm makes the guard delete outside the workspace (identical on a2bd03e, documented in the guard comment, needs a live same-user process that could delete the files directly; the same exposure probably applies to the rm -rf glob loop). F4: only CR and LF are replaced in the display copies. Also carries two wording corrections in the static check step from the T-027 review (F1 header and success message overreach, F2 stale label; see the fifth criterion); they have no release impact either, so the task stays droppable as a whole. Sequenced after T-027 (same three workflows) and after T-028 (the regression test must exist so the change is covered).",
       "requirements": [
         "REQ-NFR-SEC-05"
       ],
@@ -2120,7 +2132,8 @@
       "acceptance_criteria": [
         "F4: one helper replaces CR, LF and every other ASCII control character (0x01 to 0x1F and 0x7F, so ESC and TAB too) with a space in all display copies; for names with ESC and TAB in logs and links, stdout, the summary file and GITHUB_OUTPUT hold none of those bytes except the LF line ends the script itself writes; U+0085 and U+2028 are either handled or stated as an unverified runner limit; rm still uses the real names",
         "F2: either the deletion of listed log files is made race-safe against a listed directory being swapped for a link (for example find -P ... -delete with the same name tests, or another fd-relative form), shown by a swap probe (a shadow rm or a loop that replaces test-results/sub with a link) that leaves the outside file intact, or, if no variant passes every existing dry-run case without regression, the workflows stay unchanged for F2 and the handoff records the evaluation and the residual risk as accepted; the guard comment keeps stating whatever limit remains",
-        "no regression: tests/regression/test_artifact_guard.py passes at HEAD of the task; T-021 guard cases a to h, the T-023 AC3 case and the T-026 AC2 to AC4 cases give the same artifacts_ok and the same post-run listing; main.yml, pr.yml and scheduled-regression.yml carry identical changes; the static check step is not touched",
+        "no regression: tests/regression/test_artifact_guard.py passes at HEAD of the task; T-021 guard cases a to h, the T-023 AC3 case and the T-026 AC2 to AC4 cases give the same artifacts_ok and the same post-run listing; main.yml, pr.yml and scheduled-regression.yml carry identical changes; the static check step 'visual-baselines.yml stays demo-only' is not touched except for the wording edits of the next criterion",
+        "wording corrections from the T-027 review (F1, F2), in the step 'visual-baselines.yml stays demo-only' of the three workflows, identical text, and nothing else in that step: (F1) the header bullet and the final success echo say that a trailing comment trips the check only for the words matched without a line-start anchor (secrets, vars, continue-on-error, and BASE_URL, STANDARD_ or ADMIN_ outside the refusal step) and that an environment: or if: key is matched only at the start of a line, so a trailing comment naming them does not trip it (a real key is still caught); the T-027 text 'or any other word in this list' is wrong for those two; (F2) the must_be_absent label 'a vars context reference' becomes 'a stand-alone vars token' (the T-027 review found no use of the old label outside the frozen T-027 handoff; re-check with Grep). No pattern, awk or logic change: on the main checkout the step gives the same rc and output as 1861b20 on HEAD and on the T-027 review cases, except for the label and wording text; the guard regression test passes at the task head. If T-029 is dropped, F1 and F2 stand as accepted notes (no harm: a real key is still caught)",
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
