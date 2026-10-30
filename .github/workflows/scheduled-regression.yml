@@ -241,15 +241,42 @@ jobs:
           fi
           # Log files are never scrubbed. Withhold on pytestdebug*.log anywhere in the workspace and on any *.log
           # under test-results/ or reports/ (a custom debug-log name, a log_file target, anything else).
-          # Symbolic links are never followed: every find below uses -P, so nothing is listed, and therefore nothing
-          # is deleted, through a link (no path outside the workspace can be touched). A symlinked test-results/ or
-          # reports/, or any symlink anywhere below them, is a withhold reason on its own (its target is not
-          # trusted). The deletion further down removes only the link itself (rm without a trailing slash never
-          # follows a link). With -P, find -type l also prints test-results or reports when it is itself a link.
-          debug_logs=$(find -P . -path ./.venv -prune -o -path ./.git -prune -o -name 'pytestdebug*.log' -print)
-          if [ $? -ne 0 ]; then
-            reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
-          fi
+          # Symbolic links are never followed: every find below uses -P, so nothing is listed through a link. A
+          # symlinked test-results/ or reports/, or any symlink anywhere below them, is a withhold reason on its own
+          # (its target is not trusted). The deletion further down removes only the link itself (rm without a trailing
+          # slash never follows a link). With -P, find -type l also prints test-results or reports when it is itself a link.
+          # A name can hold any byte but NUL (LF and CR included), so the two log searches print with -print0 and
+          # add_logs reads them with a NUL-delimited loop into the array logs: no name is ever split. rm -f gets only
+          # names from logs, each a relative path below ., test-results or reports exactly as find -P listed it (minus
+          # a leading ./), so every directory in it was a real directory, not a link. A listed name that is absolute or
+          # has a .. component (find does not print one) is never added to logs; it is a withhold reason instead. The
+          # other deletions name reports, test-results or an entry of test-results/ (glob). So the deletion touches
+          # nothing outside the workspace, unless another process replaces a listed directory with a link between the
+          # listing and the rm.
+          # add_logs runs in this shell (input from a process substitution, not a pipe, so logs and reasons are kept).
+          # A process substitution hides find's exit status, so it is passed as a last record find-exit=N (no listed
+          # name starts that way: each starts with its start path). add_logs fails unless the last record is
+          # find-exit=0, so a failed or killed find or a lost listing is a withhold reason (fail closed).
+          logs=()
+          add_logs() {
+            local p st=""
+            while IFS= read -r -d '' p; do
+              if [[ $p == find-exit=* ]]; then st=${p#find-exit=}; continue; fi
+              st=""
+              p=${p#./}
+              if [[ $p == /* || /$p/ == */../* ]]; then
+                reasons="${reasons:+$reasons; }log file not deleted (absolute or with a .. component): $p"
+              else
+                logs+=("$p")
+              fi
+            done
+            [ "$st" = 0 ]
+          }
+          # test-results/ and reports/ are pruned here: the *.log search below already lists every pytestdebug*.log
+          # in them, and a name listed twice would be shown twice.
+          add_logs < <(find -P . -path ./.venv -prune -o -path ./.git -prune -o -path ./test-results -prune \
+            -o -path ./reports -prune -o -name 'pytestdebug*.log' -print0; printf 'find-exit=%s\0' "$?") \
+            || reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
           for d in test-results reports; do
             if [ -L "$d" ]; then
               reasons="${reasons:+$reasons; }$d/ is a symbolic link (its target is not trusted)"
@@ -262,27 +289,29 @@ jobs:
               if [ -n "$found_links" ]; then
                 reasons="${reasons:+$reasons; }symbolic link(s) under $d/ (targets are not trusted): ${found_links//$'\n'/ }"
               fi
-              found_logs=$(find -P "$d" -name '*.log' -print)
-              if [ $? -ne 0 ]; then
-                reasons="${reasons:+$reasons; }could not search $d/ for log files"
-              fi
-              if [ -n "$found_logs" ]; then debug_logs="${debug_logs:+$debug_logs$'\n'}$found_logs"; fi
+              add_logs < <(find -P "$d" -name '*.log' -print0; printf 'find-exit=%s\0' "$?") \
+                || reasons="${reasons:+$reasons; }could not search $d/ for log files"
             fi
           done
-          debug_logs=$(printf '%s\n' "$debug_logs" | sed -e 's#^\./##' -e '/^$/d' | sort -u)
-          if [ -n "$debug_logs" ]; then
-            reasons="${reasons:+$reasons; }log file(s) present (never scrubbed): ${debug_logs//$'\n'/ }"
+          if [ "${#logs[@]}" -gt 0 ]; then
+            reasons="${reasons:+$reasons; }log file(s) present (never scrubbed): ${logs[*]}"
           fi
           if [ -z "$reasons" ]; then
             echo "artifact guard: scrub-complete marker valid, no log files: artifacts may be uploaded"
             echo "artifacts_ok=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "::warning::artifacts withheld: scrub incomplete: $reasons"
+          # Display copies. A CR or LF from a name must not reach the log (it ends the line and could start a workflow
+          # command), the step summary, or GITHUB_OUTPUT (it would end the value and could start a second output).
+          # Every line printed below uses only the *_shown copies, with CR and LF replaced by a space; rm uses the
+          # real names.
+          reasons_shown=${reasons//$'\r'/ }
+          reasons_shown=${reasons_shown//$'\n'/ }
+          echo "::warning::artifacts withheld: scrub incomplete: $reasons_shown"
           deleted=""
-          while IFS= read -r p; do
-            if [ -n "$p" ]; then rm -f -- "$p" && deleted="$deleted $p"; fi
-          done <<< "$debug_logs"
+          for p in "${logs[@]}"; do
+            rm -f -- "$p" && deleted="$deleted $p"
+          done
           if [ -e reports ] || [ -L reports ]; then
             rm -rf -- reports && deleted="$deleted reports/"
           fi
@@ -296,16 +325,20 @@ jobs:
             rm -rf -- test-results && deleted="$deleted test-results"
           fi
           left=$(ls -A test-results 2>/dev/null | grep -vx 'results.json')
+          deleted_shown=${deleted//$'\r'/ }
+          deleted_shown=${deleted_shown//$'\n'/ }
+          left_shown=${left//$'\r'/ }
+          left_shown=${left_shown//$'\n'/ }
           if [ -e reports ] || [ -n "$left" ]; then
-            echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left); uploads stay withheld"
+            echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left_shown); uploads stay withheld"
           fi
-          echo "artifact guard: deleted:${deleted:- nothing}"
+          echo "artifact guard: deleted:${deleted_shown:- nothing}"
           {
             echo "## artifacts withheld: scrub incomplete"
             echo ""
-            echo "Reason: $reasons"
+            echo "Reason: $reasons_shown"
             echo ""
-            echo "Deleted before any upload:${deleted:- nothing (no such paths)}"
+            echo "Deleted before any upload:${deleted_shown:- nothing (no such paths)}"
             if [ -f test-results/results.json ]; then
               echo "Only test-results/results.json (masked by the pytest controller) is uploaded."
             else
@@ -313,11 +346,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "artifacts_ok=false" >> "$GITHUB_OUTPUT"
-          # The output file is line oriented: no raw CR or LF may reach the value (a line break would end it and could
-          # start a second output). Both are replaced with a space.
-          reason_out=${reasons//$'\r'/ }
-          reason_out=${reason_out//$'\n'/ }
-          echo "reason=$reason_out" >> "$GITHUB_OUTPUT"
+          echo "reason=$reasons_shown" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Upload reports and evidence
         if: always() && steps.guard.outputs.artifacts_ok == 'true'
