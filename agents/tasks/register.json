@@ -2226,7 +2226,7 @@
         "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: on main.yml 'Upload reports and evidence', (i) appending '&& true || always()' to the if: and (ii) removing the if: while quoting the uses: value each fail the wiring test naming file and step. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
@@ -2237,6 +2237,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-30T16:49:51+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect (Haiku) on the user's instruction (go on T-031). Lock: tests/regression/test_artifact_guard.py only; T-030 is COMPLETE; no open task holds that file. Before commit: the assignment commit substituted by the orchestrator."
         }
       ]
     }
