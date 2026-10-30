@@ -1703,8 +1703,12 @@
     {
       "id": "T-023",
       "objective": "visual-baselines/guard residual hardening: flag literal BASE_URL, STANDARD_* or ADMIN_* keys on any code line of visual-baselines.yml outside the refusal step; extend the vars pattern to catch join(vars, ...) and a bare vars at end of line; strip CR as well as LF from the guard's reason= output (T-021 r2 review N2a, N2b, N3)",
-      "requirements": [],
-      "risks": [],
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
       "agent": "cicd-engineer",
       "inputs": [
         "agents/handoffs/T-021-cicd-engineer.json"
@@ -1723,7 +1727,7 @@
         "actionlint exits 0; dry runs by permitted means (independent verification by the reviewer); 'Not executed in CI' stated"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -1756,6 +1760,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-023-cicd-engineer.json"
+        },
+        {
+          "at": "2026-10-30T11:17:13+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on independent review (Sonnet quality-reviewer, main checkout, dry runs on scratch copies, no command refused). Scope: only the 3 workflows, the handoff and register changed; +/- lines byte-identical across main.yml, pr.yml and scheduled-regression.yml; extracted scripts cmp-identical and every fixture gave identical results in all 3. AC1 PASS: HEAD visual-baselines.yml exits 0; BASE_URL/STANDARD_PASSWORD/ADMIN_USER in the pytest env or upload step, ${BASE_URL} as a value, lower/mixed case, job-level env and a step name containing BASE_URL all exit 1 with the line printed; refusal step first/middle/last gives no false hit (the b4dc329 check passed all those mutations). AC2 PASS: join(vars, ','), bare vars at end of line (also trailing spaces), vars.X, vars['X'], toJSON(vars), ${{ vars }}, VARS.X exit 1; canvars.x, my_vars_list and comment lines exit 0; accepted miss confirmed (vars == x, vars && y, vars | z, ${{ vars || y }} exit 0). AC3 PASS: CR, LF and CRLF symlink names leave GITHUB_OUTPUT as exactly artifacts_ok=false plus one reason= line, grep -c CR = 0 (b4dc329 left a raw CR). AC4 PASS: actionlint exit 0 (v1.7.12, re-run by me too); handoff states not executed in CI. T-021 regression: guard cases a-h plus extras withhold, valid marker gives true, outside-workspace sentinel intact (listing + sha256) after every run, static cases as expected. Not executed: Actions/act, runner CR handling, shellcheck, gawk. Findings: F1 (pre-existing T-021 guard defect, deletion outside the workspace via an LF in a directory name; not introduced or touched by T-023) is a blocking-class defect handled in follow-up T-026 and gates the CI-hold lift; Q1 sanitising reasons/deleted/left goes to T-026; Q2 and F4 (stand-alone vars token, refusal-step range bound) go to T-027; F3 (requirements/risks empty) fixed by hand in the register field."
+        },
+        {
+          "at": "2026-10-30T11:17:14+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; follow-ups T-026 (P1) and T-027 (P3) registered."
         }
       ]
     },
@@ -1824,7 +1840,8 @@
         "agents/README.md describes the current task/handoff process and register; every coverage-matrix row has the header's cell count (if the matrix is generated, fix it by regenerating, or record an OPEN QUESTION about the generator)",
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
-        "make quality passes; collect-only lists the test with both markers"
+        "make quality passes; collect-only lists the test with both markers",
+        "docs/defect-register.md logs the next free DEF id (DEF-019 at the time of writing): the Artifact guard deleted a path above the workspace when a directory name contained a line feed (newline-split debug_logs list fed to rm -f), found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae, fixed by T-026; High (framework, CI safety); cite the T-026 handoff and its reviewer dry run for the fix and retest, or mark it open if T-026 is not complete"
       ],
       "priority": "P3",
       "status": "BACKLOG",
@@ -1843,6 +1860,103 @@
       "history": [
         {
           "at": "2026-10-30T05:22:19+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-026",
+      "objective": "Artifact guard deletion safety and output hygiene: the guard must never delete outside the workspace whatever the file names contain. Today debug_logs is newline-split and fed to rm -f, so a directory named q<LF>.. under test-results/ holding zzz/x.log makes find print test-results/q and then ../zzz/x.log, which rm -f removes above the workspace (T-023 review F1: pre-existing from T-021, reproduced on b4dc329 and a0b55ae; only *.log and pytestdebug*.log basenames are reachable; needs code already running as the runner user). Also keep CR and LF in names out of the ::warning::, summary, deleted: and left: output, not only out of reason= (T-023 review Q1). This task gates the CI-hold lift: the user runs the human verification procedure on the head that contains this fix.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-023-cicd-engineer.json",
+        "agents/handoffs/T-021-cicd-engineer-r2.json",
+        ".github/workflows/main.yml"
+      ],
+      "dependencies": [
+        "T-023"
+      ],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-026-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "both find calls whose output feeds deletion (pytestdebug*.log anywhere in the workspace; *.log under test-results/ and reports/) use find -P with -print0 and a NUL-delimited read loop (or an equivalent that cannot split a name on LF); deletion uses the real names, display uses sanitised copies",
+        "defence in depth: a listed path that is absolute or has a .. path component is never passed to rm; it becomes a withhold reason",
+        "repro cases pass with a decoy file above the workspace left intact (identical listing and sha256 before and after): (a) test-results/ holds a directory named q<LF>.. containing zzz/x.log and a decoy ../zzz/x.log exists; (b) the same with pytestdebug1.log in a directory named d<LF>.. elsewhere in the workspace; in both the guard writes artifacts_ok=false and nothing outside the workspace changes; (c) a normal log and a CR-named log under test-results/ are still withheld and deleted inside the workspace",
+        "CR and LF in names never reach the ::warning:: line, the step summary, the deleted: echo, the ::error:: left: line or reason=: grep -c with a CR on the captured stdout, the summary file and GITHUB_OUTPUT is 0 for CR-named, LF-named and CRLF-named logs and symlinks, and the reason text still names the offending path (characters replaced by a space)",
+        "the guard comment claiming no path outside the workspace can be touched is accurate after the change (or reworded to the verified claim); main.yml, pr.yml and scheduled-regression.yml carry identical changes",
+        "no regression: T-021 guard cases a to h and the T-023 AC3 case still pass with an outside-workspace sentinel intact; a valid marker with no logs and no links still gives artifacts_ok=true; the static check step is not touched (T-027 scope)",
+        "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout where compound commands are allowed; Not executed in CI stated; every refusal recorded in the handoff"
+      ],
+      "priority": "P1",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T11:17:49+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-027",
+      "objective": "Static check tightening, step \"visual-baselines.yml stays demo-only\": (Q2) fail on any stand-alone vars token, not only on vars followed by . [ ) , } or end of line, because the runtime refusal step cannot see ${{ }} expansions; (F4) bound the refusal step by indentation (next step, job or top-level key), not by the next list item, so a BASE_URL, STANDARD_ or ADMIN_ line in a following job is not hidden when the refusal step is the last step of its job (T-023 review Q2 and F4). Sequenced after T-026 because both edit the same three workflows.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "agents/handoffs/T-023-cicd-engineer.json",
+        ".github/workflows/main.yml"
+      ],
+      "dependencies": [
+        "T-026"
+      ],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-027-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "the vars pattern becomes (^|[^[:alnum:]_])vars([^[:alnum:]_]|$): vars == x, vars && y, vars | z and ${{ vars || y }} now exit 1 together with every T-023 AC2 failing case (join(vars, comma), bare vars at end of line, vars.X, vars[X], toJSON(vars), ${{ vars }}, VARS.X); canvars.x, my_vars_list and comment lines still exit 0; zero matches on HEAD code lines",
+        "the refusal step range ends at the next step, job or top-level key by indentation: with the refusal step as the last step of its job, a BASE_URL, STANDARD_ or ADMIN_ line in a following job (job-level env or any key) or in a top-level key after the jobs exits 1; no false hit on HEAD or with the refusal step first, middle or last",
+        "all T-021 and T-023 static cases are unchanged (deleted, commented or moved refusal step; secrets in any case; vars.; environment:; continue-on-error; an if: key on the refusal step but not on another step; literal BASE_URL, STANDARD_PASSWORD, ADMIN_USER mutations); the header comment and success message are updated and state that a trailing comment naming one of the words trips the check by design",
+        "main.yml, pr.yml and scheduled-regression.yml carry identical changes; the Artifact guard step is not touched (T-026 scope)",
+        "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/pr.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-10-30T11:17:50+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
