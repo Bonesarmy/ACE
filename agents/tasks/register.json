@@ -298,12 +298,13 @@
         "all three browsers executed"
       ],
       "priority": "P2",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         "tests/responsive"
       ],
       "handoffs": [
-        "agents/handoffs/T-005-cross-browser-engineer.json"
+        "agents/handoffs/T-005-cross-browser-engineer.json",
+        "agents/handoffs/T-005-cross-browser-engineer-r2.json"
       ],
       "history": [
         {
@@ -347,6 +348,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Request changes (two independent reviews at c0cddcb). The responsive tests pass, but approval also needs a human sign-off of the 8 baseline PNGs added in 4a36c0e (no review record exists, and the handoff's 'baselines approved' is unsupported) and a CI run on the current head. Rework by a fresh cross-browser-engineer instance: (1) F6 in tests/responsive/test_responsive.py (this lock): the device-matrix login skips unless settings.use_demo_app, takes credentials from settings, and closes its context in try/finally; (2) a new handoff that labels the old evidence historical, cites runs correctly (40629007883 was -m 'not visual'; visual first ran in 40629495492; the local 76 passed / 2 skipped excluded visual; drop '168 passed, 2 skipped' unless sourced), discloses the out-of-lock changes in 4a36c0e (8 PNGs, framework/utils/visual.py, 3 workflows), says 'baselines pending human sign-off', and adds a current chromium run (DEMO). REQ-NFR-VIS-01 added to requirements."
+        },
+        {
+          "at": "2026-10-30T08:53:39+00:00",
+          "status": "REVIEW",
+          "by": "cross-browser-engineer",
+          "note": "handoff agents/handoffs/T-005-cross-browser-engineer-r2.json"
         }
       ]
     },
