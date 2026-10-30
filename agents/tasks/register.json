@@ -2025,7 +2025,7 @@
         "make quality passes; the new test passes under plain pytest and under -n 2 (xdist) from tests/regression; collect-only shows the markers; nothing is presented as target coverage; no results.json counts are claimed unless taken from a real run; independent verification by the reviewer on the main checkout; Not executed in CI stated"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
@@ -2036,6 +2036,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-30T12:18:28+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect on the user's instruction (run T-028 now). Lock: tests/regression/test_artifact_guard.py only; T-026 is COMPLETE; no open task overlaps. Before commit e3ce9f4."
         }
       ]
     },
