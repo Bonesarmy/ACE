@@ -2137,7 +2137,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -2150,6 +2150,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-10-31T13:40:52+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to cicd-engineer (Sonnet) on the user's instruction (continue with T-029). Dependencies T-027, T-028, T-030 are COMPLETE. Lock: main.yml, pr.yml, scheduled-regression.yml; no other open task holds them (T-032 holds only tests/regression/test_artifact_guard.py, T-005/T-007/T-024/T-025 hold disjoint files). Scope per the register: F4 display helper, F2 evaluation or race-safe deletion, and the F1/F2 wording criterion folded in from the T-027 review. Before commit: bca1be9; the assignment commit is substituted by the orchestrator."
         }
       ]
     },
