@@ -56,8 +56,11 @@ jobs:
           #   - the pattern line does not come before the first .venv/bin/pytest line;
           #   - the word secrets appears (any case), or a stand-alone vars token appears (vars with no letter, digit or
           #     underscore directly before or after it, so vars.X, toJSON(vars), vars == x, vars || y and a bare vars
-          #     all match, while canvars and my_vars_list do not). A trailing comment naming vars, or any other word in
-          #     this list, trips the check by design, because only whole-line comments are blanked;
+          #     all match, while canvars and my_vars_list do not). Only whole-line comments are blanked, so a trailing
+          #     comment trips the check only for the words matched without a line-start anchor (secrets, vars,
+          #     continue-on-error, and BASE_URL, STANDARD_ or ADMIN_ outside the refusal step). An environment: or if:
+          #     key is matched only at the start of a line, so a trailing comment naming either does not trip it (a
+          #     real key is still caught);
           #   - an environment: key appears (a GitHub environment can supply its own variables and secrets);
           #   - continue-on-error appears in any form (list item, space before the colon, quoted, flow style);
           #   - the refusal step itself has an if: key (it could be skipped);
@@ -97,7 +100,7 @@ jobs:
             fi
           }
           must_be_absent "a secrets reference" 'secrets'
-          must_be_absent "a vars context reference" '(^|[^[:alnum:]_])vars([^[:alnum:]_]|$)'
+          must_be_absent "a stand-alone vars token" '(^|[^[:alnum:]_])vars([^[:alnum:]_]|$)'
           must_be_absent "an environment key" "^[[:space:]-]*[\"']?environment[\"']?[[:space:]]*:"
           must_be_absent "continue-on-error" 'continue-on-error'
           if is_num "$guard_line"; then
@@ -132,7 +135,7 @@ jobs:
             echo "::error::visual-baselines.yml is no longer demo-only:$problems"
             exit 1
           fi
-          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, stand-alone vars token, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step (a trailing comment naming one of these words trips the check by design: only whole-line comments are blanked)"
+          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, stand-alone vars token, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step (only whole-line comments are blanked: a trailing comment trips the check for secrets, vars, continue-on-error, and BASE_URL, STANDARD_ or ADMIN_ outside the refusal step, but not for an environment: or if: key, which is matched only at the start of a line)"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -299,12 +302,25 @@ jobs:
             echo "artifacts_ok=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Display copies. A CR or LF from a name must not reach the log (it ends the line and could start a workflow
-          # command), the step summary, or GITHUB_OUTPUT (it would end the value and could start a second output).
-          # Every line printed below uses only the *_shown copies, with CR and LF replaced by a space; rm uses the
-          # real names.
-          reasons_shown=${reasons//$'\r'/ }
-          reasons_shown=${reasons_shown//$'\n'/ }
+          # Display copies. A control character from a name must not reach the log (CR and LF end the line and could
+          # start a workflow command; ESC and the like can drive a terminal or a log viewer), the step summary, or
+          # GITHUB_OUTPUT (a LF would end the value and could start a second output). Every line printed below uses
+          # only the *_shown copies made by shown(); rm uses the real names. shown() replaces each byte 0x01-0x1F and
+          # 0x7F (CR, LF, TAB, ESC, DEL and the rest) with one space, one for one: nothing is squeezed or deleted, so
+          # CRLF shows as two spaces. Bytes >= 0x80 are left alone, so UTF-8 names stay intact. LC_ALL=C and the POSIX
+          # padding [ *] of the second set keep tr independent of the locale (no [:cntrl:] class, no a-b range). If tr
+          # fails, a fixed text is shown, never the raw name.
+          # Unverified runner limit: U+0085 (NEL) and U+2028 are multibyte in UTF-8 (C2 85, E2 80 A8) and are not
+          # replaced; whether the runner treats either as a line end is not verified here.
+          shown() {
+            local out
+            if out=$(printf '%s' "$1" | LC_ALL=C tr '\001-\037\177' '[ *]'); then
+              printf '%s' "$out"
+            else
+              printf '%s' '(display unavailable)'
+            fi
+          }
+          reasons_shown=$(shown "$reasons")
           echo "::warning::artifacts withheld: scrub incomplete: $reasons_shown"
           deleted=""
           for p in "${logs[@]}"; do
@@ -323,10 +339,8 @@ jobs:
             rm -rf -- test-results && deleted="$deleted test-results"
           fi
           left=$(ls -A test-results 2>/dev/null | grep -vx 'results.json')
-          deleted_shown=${deleted//$'\r'/ }
-          deleted_shown=${deleted_shown//$'\n'/ }
-          left_shown=${left//$'\r'/ }
-          left_shown=${left_shown//$'\n'/ }
+          deleted_shown=$(shown "$deleted")
+          left_shown=$(shown "$left")
           if [ -e reports ] || [ -n "$left" ]; then
             echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left_shown); uploads stay withheld"
           fi
