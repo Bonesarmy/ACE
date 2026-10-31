@@ -254,13 +254,23 @@ jobs:
           # (its target is not trusted). The deletion further down removes only the link itself (rm without a trailing
           # slash never follows a link). With -P, find -type l also prints test-results or reports when it is itself a link.
           # A name can hold any byte but NUL (LF and CR included), so the two log searches print with -print0 and
-          # add_logs reads them with a NUL-delimited loop into the array logs: no name is ever split. rm -f gets only
-          # names from logs, each a relative path below ., test-results or reports exactly as find -P listed it (minus
-          # a leading ./), so every directory in it was a real directory, not a link. A listed name that is absolute or
-          # has a .. component (find does not print one) is never added to logs; it is a withhold reason instead. The
-          # other deletions name reports, test-results or an entry of test-results/ (glob). So the deletion touches
-          # nothing outside the workspace, unless another process replaces a listed directory with a link between the
-          # listing and the rm.
+          # add_logs reads them with a NUL-delimited loop into the array logs: no name is ever split. logs holds only
+          # relative paths below ., test-results or reports exactly as find -P listed them (minus a leading ./). A
+          # listed name that is absolute or has a .. component (find does not print one) is never added to logs; it
+          # is a withhold reason instead, and nothing is deleted for it. The log files are deleted by a second find -P
+          # with the same start paths, prune and name tests, running rm -f through -execdir: find holds every
+          # directory as a file descriptor and rm gets a bare ./name inside it, so a listed directory that another
+          # process replaces with a link after the listing is not followed (rm on the path test-results/sub/x.log
+          # would resolve sub again). find -delete is not used: it implies -depth, which turns -prune into a no-op
+          # and would empty .venv and .git of matching files. GNU find refuses -execdir when PATH holds a relative or
+          # empty entry; it then deletes no log, and every log still present at the end is named in an ::error:: line
+          # (fail closed). The other deletions name reports or test-results (no parent component; rm -rf works below
+          # them relative to descriptors) or an entry of test-results/ (glob). REMAINING LIMIT: the glob deletion is by
+          # path. If another process replaces test-results itself with a link between the check and the rm, rm -rf
+          # test-results/<entry> follows it and deletes <entry> in the directory it points to, which can lie outside
+          # the workspace. A find-based form would close this but would not delete when find fails, and the regression
+          # test (case find-fails-closed) requires the entries to be deleted even then. Such a process runs as the
+          # runner user and could delete those files directly, so the guard is not what gives it that power.
           # add_logs runs in this shell (input from a process substitution, not a pipe, so logs and reasons are kept).
           # A process substitution hides find's exit status, so it is passed as a last record find-exit=N (no listed
           # name starts that way: each starts with its start path). add_logs fails unless the last record is
@@ -330,9 +340,19 @@ jobs:
           reasons_shown=$(shown "$reasons")
           echo "::warning::artifacts withheld: scrub incomplete: $reasons_shown"
           deleted=""
-          for p in "${logs[@]}"; do
-            rm -f -- "$p" && deleted="$deleted $p"
-          done
+          if [ "${#logs[@]}" -gt 0 ]; then
+            # find prints nothing here (rm -f is silent); its output is discarded. Failures show as logs_left below.
+            find -P . -path ./.venv -prune -o -path ./.git -prune -o -path ./test-results -prune \
+              -o -path ./reports -prune -o -name 'pytestdebug*.log' -execdir rm -f -- {} \; >/dev/null
+            for d in test-results reports; do
+              if [ -e "$d" ] || [ -L "$d" ]; then
+                find -P "$d" -name '*.log' -execdir rm -f -- {} \; >/dev/null
+              fi
+            done
+            for p in "${logs[@]}"; do
+              if [ ! -e "$p" ] && [ ! -L "$p" ]; then deleted="$deleted $p"; fi
+            done
+          fi
           if [ -e reports ] || [ -L reports ]; then
             rm -rf -- reports && deleted="$deleted reports/"
           fi
@@ -346,10 +366,18 @@ jobs:
             rm -rf -- test-results && deleted="$deleted test-results"
           fi
           left=$(ls -A test-results 2>/dev/null | grep -vx 'results.json')
+          logs_left=""
+          for p in "${logs[@]}"; do
+            if [ -e "$p" ] || [ -L "$p" ]; then logs_left="$logs_left $p"; fi
+          done
           deleted_shown=$(shown "$deleted")
           left_shown=$(shown "$left")
+          logs_left_shown=$(shown "$logs_left")
           if [ -e reports ] || [ -n "$left" ]; then
             echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left_shown); uploads stay withheld"
+          fi
+          if [ -n "$logs_left" ]; then
+            echo "::error::artifact guard could not delete log file(s):$logs_left_shown; uploads stay withheld"
           fi
           echo "artifact guard: deleted:${deleted_shown:- nothing}"
           {
