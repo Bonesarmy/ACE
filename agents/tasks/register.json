@@ -2137,7 +2137,7 @@
         "actionlint exits 0; make quality passes; dry runs by permitted means, independent verification by the reviewer on the main checkout; Not executed in CI stated; every refusal recorded in the handoff"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/pr.yml",
@@ -2170,6 +2170,18 @@
           "status": "REVIEW",
           "by": "cicd-engineer",
           "note": "handoff agents/handoffs/T-029-cicd-engineer.json"
+        },
+        {
+          "at": "2026-10-31T14:11:53+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Independent review at 16bfced: APPROVE-READY, no Blocking finding, all 4 ACs met. Evidence: 55 old/new guard cases same artifacts_ok/listing/outside sha256; F4 no non-LF control byte in stdout, summary or GITHUB_OUTPUT (positive control: old leaks 180), failing tr prints the fixed text; F2 log-deletion swap probes (test-results/sub, reports/sub, workspace d, a/b, test-results during the log rm) delete the outside file on the old guard and leave it intact on the new; guard test 178 pass plain and -n 2; actionlint rc 0; make quality rc 0; static-step wording verified on 194 fixtures. Not executed in CI. Rulings: F6 accepted (glob-loop residual unchanged, honestly stated, needs a same-user concurrent process; a cd -P plus pwd -P variant exists and the guard comment's 'a find-based form would close this' is incomplete - no task opened, to break the follow-up chain); F7 accepted (deleted: can list files that remain under a concurrent chmod 000; same-user process, uploads stay withheld, limit declared by the author); F9 accepted (missing space in '(display unavailable)', overstated -delete wording at main.yml:265, harmless); F4-stderr note accepted (find 4.9.0 and rm 9.4 shell-escape names on stderr; version-dependent; the runner's versions unverified). F8 acted on: T-032 widened with an F4 pin and an F2 swap pin. T-006 must list the glob-loop residual, the F7 chmod limit and the unverified runner PATH/tool versions."
+        },
+        {
+          "at": "2026-10-31T14:11:53+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Lock released on the three workflows. T-032 (BACKLOG, optional) now depends on T-029 and carries the F4 and F2 test pins."
         }
       ]
     },
@@ -2327,7 +2339,7 @@
     },
     {
       "id": "T-032",
-      "objective": "OPTIONAL, droppable without release impact; may be run on a light model with a light review, or folded into the next task that touches tests/regression/test_artifact_guard.py. Two small wiring-test gaps from the T-031 independent review, test file only (no workflow or guard change; the three real workflows are wired correctly today). F1: the synthetic case results-only-gate-with-or-always appends || always() directly after != true, which the pre-T-031 regex already rejected, so no committed case pins the real shape of the results-only gate (main.yml:393 ends && hashFiles(test-results/results.json) != empty); the reviewer showed the real-shape mutation passes at 52228cf and fails at ef887e8, so only the pin is missing. F3 (pre-existing): a flow-style step such as '- {name: x, uses: actions/upload-artifact@v4}' is invisible to _parse_step, so an ungated upload written that way would pass. Framework regression test: marker defect DEF-019 as in T-028 to T-031.",
+      "objective": "OPTIONAL, droppable without release impact (if dropped, every gap below stands as an accepted note). Widened after the T-029 review (F8): the guard's new behaviour (control-byte display helper, race-safe log deletion) is pinned by no test, because reverting the T-029 workflows still gives 178 passed. The F1/F3 wiring items stay small; the F4 and F2 criteria spawn bash through the existing guard-case harness (the reviewer runs them) and need a stub mechanism, so use Sonnet, not a light model, and a normal review. Two small wiring-test gaps from the T-031 independent review, test file only (no workflow or guard change; the three real workflows are wired correctly today). F1: the synthetic case results-only-gate-with-or-always appends || always() directly after != true, which the pre-T-031 regex already rejected, so no committed case pins the real shape of the results-only gate (main.yml:393 ends && hashFiles(test-results/results.json) != empty); the reviewer showed the real-shape mutation passes at 52228cf and fails at ef887e8, so only the pin is missing. F3 (pre-existing): a flow-style step such as '- {name: x, uses: actions/upload-artifact@v4}' is invisible to _parse_step, so an ungated upload written that way would pass. Framework regression test: marker defect DEF-019 as in T-028 to T-031.",
       "requirements": [
         "REQ-NFR-SEC-05"
       ],
@@ -2340,17 +2352,20 @@
         "tests/regression/test_artifact_guard.py"
       ],
       "dependencies": [
-        "T-031"
+        "T-031",
+        "T-029"
       ],
       "deliverables": [
         "tests/regression/test_artifact_guard.py",
         "agents/handoffs/T-032-qa-architect.json"
       ],
       "acceptance_criteria": [
-        "tests/regression/test_artifact_guard.py is the only changed file besides the handoff; pytestmark unchanged; the 178 existing test ids are unchanged (new ids may be added); no time.sleep, no network, no browser fixtures, no PyYAML; .github/ and the guard text are not edited; the new cases spawn no bash",
+        "tests/regression/test_artifact_guard.py is the only changed file besides the handoff; pytestmark unchanged; the 178 existing test ids are unchanged (new ids may be added); no time.sleep, no network, no browser fixtures, no PyYAML; .github/ and the guard text are not edited; the F1 and F3 cases spawn no bash, the F4 and F2 cases below run the guard through the existing harness and may add one stub field to Case/_build in the way find_stub does",
         "F1: one new case in test_wiring_check_names_the_file_and_the_step (unique id, existing ids untouched): a results-only upload whose if: is the real shape, always() && steps.guard.outputs.artifacts_ok != 'true' && hashFiles('test-results/results.json') != '' with || always() appended after the hashFiles term, fails with 'not gated on steps.guard.outputs.artifacts_ok' naming the file and the step 'Upload results.json only (artifacts withheld)'; the same text without the || suffix passes (positive control); the case is built from the synthetic workflow constants, not by editing a real workflow",
         "F3: a list item written in flow style (a line starting with '- {' inside a steps: list) is reported as a wiring problem that names the file and the line and says flow-style steps are not supported by the check (fail closed), instead of being skipped; a synthetic case '- {name: Sneak, uses: actions/upload-artifact@v4}' placed in a steps: list fails with that message; block-style steps and the three real workflows are unaffected and still pass; no other parser behaviour changes",
-        "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: with the pre-T-031 UPLOAD_GATE (as at 52228cf) restored in the scratch copy the new F1 case fails (it discriminates); the reviewer also appends || always() after the hashFiles term in main.yml 'Upload results.json only (artifacts withheld)' and the wiring test fails naming file and step, and rewrites one real upload step of main.yml in flow style and the wiring test fails naming file and line. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author may run only collect-only and -k wiring; the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
+        "F4 pin (T-029 review F8): new Case entries with names holding ESC (0x1b), TAB, DEL (0x7f) and 0x01 (a log in test-results, one in reports, a pytestdebug*.log in the workspace, a symlink); for every withheld case the guard-case test asserts that stdout, the summary and GITHUB_OUTPUT hold no byte in 0x01-0x1F or 0x7F except LF; the reason= text shows each such byte as exactly one space (no squeezing, no deletion); a name with non-ASCII UTF-8 (for example e-acute) is shown unchanged; one case with a stub tr that exits 1 shows '(display unavailable)' at the display sites and no raw name while the real files are still removed. The existing CR/LF assertions and expected texts stay as they are",
+        "F2 pin (T-029 review F8): a case with an rm stub (first on PATH, the way find_stub is) that on its first call replaces the listed directory test-results/sub with a symlink to an outside directory holding a log of the same name, then runs the real rm with the same arguments: the outside file survives with an unchanged sha256 (the existing outside snapshot); the same for a workspace directory holding a pytestdebug1.log; a pytestdebug*.log inside .venv or .git is neither listed nor deleted. The glob-loop residual (test-results itself swapped during the first rm -rf, outside file deleted on old and new alike) is stated in the guard comment and is NOT asserted. Cases must be deterministic (no sleeps, no racing loop)",
+        "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: with the pre-T-031 UPLOAD_GATE (as at 52228cf) restored in the scratch copy the new F1 case fails (it discriminates); with the three workflows restored to 294673a (before T-029) in the scratch copy the new F4 and F2 cases fail while the 178 old ids still pass, and at the task head all pass; the reviewer also appends || always() after the hashFiles term in main.yml 'Upload results.json only (artifacts withheld)' and the wiring test fails naming file and step, and rewrites one real upload step of main.yml in flow style and the wiring test fails naming file and line. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author may run only collect-only and -k wiring; the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
       ],
       "priority": "P3",
       "status": "BACKLOG",
