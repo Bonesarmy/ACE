@@ -2414,12 +2414,14 @@
         "AC5 handoff: before-commit recorded, dry runs and CI marked NOT EXECUTED by the worker, every refusal recorded; states the residual that the framework nested runs still depend implicitly on chromium (a clear failure message or an explicit browser pin in the two test files is a possible follow-up, out of scope here)"
       ],
       "priority": "P1",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         ".github/workflows/main.yml",
         ".github/workflows/scheduled-regression.yml"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-033-cicd-engineer.json"
+      ],
       "history": [
         {
           "at": "2026-11-01T22:52:57+00:00",
@@ -2432,6 +2434,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to cicd-engineer (Sonnet) on the user's decision (log defect + fix task) after CI run 41235142009. Lock: main.yml and scheduled-regression.yml only; no other open task holds them (T-032 holds the guard test, T-025 docs and tests, T-024 scripts/tasks.py). Before commit: f6bbf28; the assignment commit is substituted by the orchestrator."
+        },
+        {
+          "at": "2026-11-01T23:04:43+00:00",
+          "status": "IN_PROGRESS",
+          "by": "cicd-engineer",
+          "note": ""
+        },
+        {
+          "at": "2026-11-01T23:07:11+00:00",
+          "status": "REVIEW",
+          "by": "cicd-engineer",
+          "note": "handoff agents/handoffs/T-033-cicd-engineer.json"
         }
       ]
     }

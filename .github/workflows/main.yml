@@ -174,7 +174,8 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.lock
       - name: Install Playwright browsers
-        run: .venv/bin/playwright install --with-deps ${{ matrix.browser || 'chromium' }}
+        # Chromium is always installed: the nested pytest runs in tests/security default to chromium.
+        run: .venv/bin/playwright install --with-deps chromium ${{ matrix.browser != 'chromium' && matrix.browser || '' }}
       - name: Refuse pytest debug mode
         shell: bash
         run: |
