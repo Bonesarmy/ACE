@@ -1,1 +1,2 @@
 CI-hold procedure (d) probe 1. Throwaway branch; never merge.
+CI-hold procedure (d) probe 2 (supersedes run 1).
