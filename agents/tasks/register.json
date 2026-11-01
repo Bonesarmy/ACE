@@ -1821,7 +1821,8 @@
       "inputs": [],
       "dependencies": [
         "T-005",
-        "T-007"
+        "T-007",
+        "T-033"
       ],
       "deliverables": [
         "docs/defect-register.md",
@@ -1841,7 +1842,8 @@
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
         "make quality passes; collect-only lists the test with both markers",
-        "docs/defect-register.md logs the id DEF-019 exactly (tests/regression/test_artifact_guard.py, T-028 COMPLETE at bb5a906, already carries pytest.mark.defect DEF-019 and collection does not validate the id; T-025 does not lock that file, so if DEF-019 has been taken by another defect by then, use the next free id and record an OPEN QUESTION that the marker needs a new task): the Artifact guard deleted arbitrary files above the workspace, not only .log names (every LF-separated segment of a listed path was passed to rm -f; the T-026 review case deep deleted a non-log file at <parent>/b on a2bd03e), when a directory name contained a line feed (newline-split debug_logs list fed to rm -f); found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae; fixed by T-026 (commit 990c034: the decoy was deleted on a0b55ae and intact on 990c034); High (framework, CI safety); state the known residual (a concurrent same-user process swapping a listed directory for a symlink between find and rm: T-026 review F2, not new, documented in the guard comment, optional hardening T-029); cite the T-026 handoff, its reviewer dry run and, once T-028 is complete, tests/regression/test_artifact_guard.py for the retest"
+        "docs/defect-register.md logs the id DEF-019 exactly (tests/regression/test_artifact_guard.py, T-028 COMPLETE at bb5a906, already carries pytest.mark.defect DEF-019 and collection does not validate the id; T-025 does not lock that file, so if DEF-019 has been taken by another defect by then, use the next free id and record an OPEN QUESTION that the marker needs a new task): the Artifact guard deleted arbitrary files above the workspace, not only .log names (every LF-separated segment of a listed path was passed to rm -f; the T-026 review case deep deleted a non-log file at <parent>/b on a2bd03e), when a directory name contained a line feed (newline-split debug_logs list fed to rm -f); found in the T-023 review as F1, pre-existing from T-021, reproduced on b4dc329 and a0b55ae; fixed by T-026 (commit 990c034: the decoy was deleted on a0b55ae and intact on 990c034); High (framework, CI safety); state the known residual (a concurrent same-user process swapping a listed directory for a symlink between find and rm: T-026 review F2, not new, documented in the guard comment; closed for the log deletion by T-029 at 8623c30 (find -P -execdir rm, swap probes in the T-029 review), still open for the rm -rf glob loop when test-results itself is swapped, see the T-029 handoff and review); cite the T-026 handoff, its reviewer dry run and, once T-028 is complete, tests/regression/test_artifact_guard.py for the retest",
+        "docs/defect-register.md logs the next free id after DEF-019 (expected DEF-020; if taken, use the next free id): the framework tests tests/security/test_signal_safety.py (10 tests) and tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist run nested pytest runs without --browser, so they implicitly need chromium; the firefox and webkit regression jobs installed only their own browser, so on those two browsers 11 tests failed each in CI run https://github.com/Bonesarmy/ACE/actions/runs/41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY) and the scrub checks behind the failing assertion never ran there (a test-environment defect, not an observed leak); found by the first CI run on a head with these tests, because the sandbox runs chromium only and the earlier user runs used code without them; Medium (framework, CI evidence); status and the fix commit come from T-033 (workflows install chromium too) and the CI run that closes it, cited by URL and per-browser counts only if T-033 is COMPLETE, otherwise status Open; the diagnosis is confirmed or corrected by T-033 AC1; the residual (implicit chromium dependency in the two test files) is stated"
       ],
       "priority": "P3",
       "status": "BACKLOG",
@@ -2379,6 +2381,57 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-033",
+      "objective": "CI run 41235142009 (head f6bbf28, DEMO): the firefox and webkit regression jobs each failed 11 tests (10 in tests/security/test_signal_safety.py, 1 in tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist) while chromium passed 589. Diagnosis (orchestrator reading of the failures, to be confirmed by AC1): these tests start nested pytest runs (sys.executable -m pytest, no --browser), which default to chromium, and the firefox and webkit jobs install only their own browser (playwright install --with-deps matrix.browser), so the nested browser test (the one that echoes the session cookie) cannot start and the cookie value is never captured; the failing assertion (test_signal_safety.py:132, expected <= set(values), and FileNotFoundError on handoff/cookie.txt) fires before the leak checks, so on those two browsers the scrub checks never ran. This is a test-environment defect, not an observed leak. Fix chosen (a): install chromium in addition to the matrix browser in the regression job of main.yml and scheduled-regression.yml, so the security tests keep running in all three jobs. Rejected: skipping the nested runs on other browsers (hides the security tests in two of three jobs); forwarding or pinning the browser in the nested runs (changes two test files and cannot be validated in the chromium-only sandbox). pr.yml installs chromium only and is unchanged. Blocks the 3-browser CI evidence for T-005, T-007 and T-006.",
+      "requirements": [
+        "REQ-NFR-SEC-05"
+      ],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "cicd-engineer",
+      "inputs": [
+        "/tmp/claude-0/-home-user-ACE/e8cbec32-4fbd-5108-8043-a3de2e13fe16/scratchpad/ci-run-41235142009.md",
+        ".github/workflows/main.yml",
+        "tests/security/test_signal_safety.py",
+        "tests/security/test_trace_scrubbing.py"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        ".github/workflows/main.yml",
+        ".github/workflows/scheduled-regression.yml",
+        "agents/handoffs/T-033-cicd-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "AC1 diagnosis check, by the reviewer or the Test Lead in a scratch git worktree (never the main checkout): with PLAYWRIGHT_BROWSERS_PATH pointing at an empty directory, test_sigterm_serial_run_is_scrubbed and test_worker_token_and_cookie_masked_under_xdist fail with the CI symptoms (assertion at test_signal_safety.py:132 lacking cookie; FileNotFoundError on handoff/cookie.txt) and pass with the installed chromium; if the symptom does not reproduce, the fix is not applied and the task returns to the Test Lead",
+        "AC2 change: in main.yml and scheduled-regression.yml the step Install Playwright browsers of the regression job installs chromium and the matrix browser in ONE playwright install --with-deps command (one apt run), with no duplicated argument when the matrix browser is chromium and a correct expression when matrix.browser is empty or undefined; the quality-job and pr.yml install steps (chromium only) and visual-baselines.yml are untouched; a comment next to the step says why chromium is always installed (nested pytest runs of tests/security default to chromium) and contains no --debug or PYTEST_DEBUG followed by a colon or equals sign; nothing else in the two files changes; both files carry the identical change",
+        "AC3 no regression: tests/regression/test_artifact_guard.py passes at the task head plain and with -n 2 (run by the reviewer in a scratch worktree; the count is taken from the run); the Artifact guard step, the static check step and the upload steps are byte-identical to the before-commit; the guard run blocks stay identical across the three workflows; actionlint on the three workflows exits 0 (reviewer prints the status); make quality passes",
+        "AC4 CI proof, dispatched by the orchestrator on the task head (Main validation, all three browsers, DEMO, no BASE_URL): firefox and webkit each report 0 failed (the 11 named tests pass; 589 passed each as on chromium, counts from the run), gate READY (DEMO), guard OK, no results-only artifact; chromium still 589 passed; the visual tests still pass on all three; the handoff or the approval note records the run URL, head, per-browser counts and artifact digest prefixes; any remaining failure keeps the task out of COMPLETE and the diagnosis is revisited",
+        "AC5 handoff: before-commit recorded, dry runs and CI marked NOT EXECUTED by the worker, every refusal recorded; states the residual that the framework nested runs still depend implicitly on chromium (a clear failure message or an explicit browser pin in the two test files is a possible follow-up, out of scope here)"
+      ],
+      "priority": "P1",
+      "status": "ASSIGNED",
+      "files_locked": [
+        ".github/workflows/main.yml",
+        ".github/workflows/scheduled-regression.yml"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-01T22:52:57+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-11-01T22:52:57+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to cicd-engineer (Sonnet) on the user's decision (log defect + fix task) after CI run 41235142009. Lock: main.yml and scheduled-regression.yml only; no other open task holds them (T-032 holds the guard test, T-025 docs and tests, T-024 scripts/tasks.py). Before commit: f6bbf28; the assignment commit is substituted by the orchestrator."
         }
       ]
     }
