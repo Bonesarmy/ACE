@@ -2783,14 +2783,16 @@
         "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "docs/requirements.json",
         "docs/coverage-matrix.md",
         "docs/requirements-review.md",
         "agents/handoffs/T-036-requirements-analyst.json"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-036-requirements-analyst.json"
+      ],
       "history": [
         {
           "at": "2026-11-03T14:35:27+00:00",
@@ -2803,6 +2805,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Wave 1; docs-only lock, disjoint from T-037."
+        },
+        {
+          "at": "2026-11-03T14:48:05+00:00",
+          "status": "IN_PROGRESS",
+          "by": "requirements-analyst",
+          "note": "Started; tasks.py run by the orchestrator because the requirements-analyst role has no shell"
+        },
+        {
+          "at": "2026-11-03T14:55:15+00:00",
+          "status": "REVIEW",
+          "by": "requirements-analyst",
+          "note": "handoff agents/handoffs/T-036-requirements-analyst.json"
         }
       ]
     },

@@ -1,0 +1,46 @@
+{
+  "task_id": "T-036",
+  "agent": "requirements-analyst",
+  "inputs_and_dependencies": [
+    "T-036 register entry (4 acceptance criteria are the spec), the orchestrator brief. Dependency T-035 (evidence block in the handoff contract) is done.",
+    "BEFORE COMMIT: 8c9a31e. The worktree was prepared and T-036 moved to IN_PROGRESS by the orchestrator; this agent has no shell.",
+    "Read: docs/ai-testing-kit.md (section 2.1 prompts 1 to 4, section 3 checklist), docs/requirements.json, docs/coverage-matrix.md, demo_app/app.py, the test files under tests/ui, tests/api, tests/smoke, tests/e2e, tests/integration, tests/accessibility, tests/responsive, tests/visual, tests/security/test_security.py, tests/security/test_https.py, tests/regression/test_exploratory_findings.py, tests/regression/test_performance_observations.py, framework/api/client.py, framework/utils/visual.py, agents/handoffs/T-035-qa-architect.json (key layout).",
+    "Orchestrator-prepared read-only inputs: kitinputs/test-markers.tsv (740 collected tests, chromium project only, from pytest collection at 8c9a31e) and kitinputs/coverage-report-8c9a31e.md (scripts/coverage_report.py output, all 'not run')."
+  ],
+  "files_changed": [
+    "docs/requirements-review.md (new, DEMO scope: 33 ambiguity entries, traceability table, untraced tests, 33 proposed gap tests, section 3 checks)",
+    "agents/handoffs/T-036-requirements-analyst.json (this file)"
+  ],
+  "test_cases": [
+    "AC1 Prompts 1, 2 and 4 named in the document header; ambiguities (section 2) and untraced items (section 3) carry demo_app/app.py line numbers; prompt 3 (Gherkin) stated as skipped with the reason (section 6). docs/requirements.json and docs/coverage-matrix.md were not edited, so scripts/coverage_report.py inputs are unchanged. Checked by reading only; the orchestrator runs coverage_report.py.",
+    "AC2 This handoff carries the ai_evidence block with prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps and reviewer. Whether it validates via tasks.py handoff is for the orchestrator to run; not executed by this agent.",
+    "AC3 Independent review applies the 15-check checklist: not done here. Section 5 of the document records the author's own pass over the checks (1, 2, 8, 9, 10 applied; 15 pending); the reviewer reports all 15.",
+    "AC4 No test written, so no new test to meet the CLAUDE.md test rules. Gap tests are proposals in a table (G-01 to G-33). make quality is for the orchestrator to run."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "Not executed in CI. No GitHub Actions run. DEMO scope only; nothing here is target coverage.",
+    "This agent ran NO commands: the role has no shell and only Read, Grep, Glob, Edit and Write were used. The shell steps (worktree creation, tasks.py move, pytest collection to produce test-markers.tsv, scripts/coverage_report.py) were done by the orchestrator. No test was run, so no pass or fail count is claimed. Counts in the document come from the orchestrator's test-markers.tsv (collection at 8c9a31e, chromium only) and coverage-report-8c9a31e.md; they were not re-collected.",
+    "Pending, for the orchestrator: tasks.py handoff T-036, make quality, coverage_report.py, commit.",
+    "REFUSALS: none. No tool call was refused."
+  ],
+  "risks_and_issues": [
+    "Ratings (Full 16, Partial 16, None 1) are the author's reading of test bodies against app.py and are judgements; the three spot-checked Full ratings are AUTH-05, CONTACT-03 and API-03. API-03 could be Partial under a stricter reading (wrong-scheme header untested).",
+    "Test counts are chromium only; firefox and webkit were not collected. Markers are identical across browsers, so ratings should not change.",
+    "All 33 requirements are assumed (A-01), reverse-engineered from the app, so Full means the test matches the app, not a stakeholder's intent. 106 questions are waiting for a product owner.",
+    "Proposed gap tests G-01 to G-33 are not written or run. Rows marked ASSUMPTION depend on current app behaviour and need the product-owner answer first. G-04 deliberately repeats REQ-API-08 coverage.",
+    "REQ-CAT-02 is rated None although the coverage matrix counts 3 tests; the Test Lead may want to decide whether the matrix or the marker should change.",
+    "559 tests carry no req marker (defect-only framework tests) and 25 tests carry REQ-NFR-SEC-05 only loosely. Suggestion in the document, not applied.",
+    "docs/requirements.json and docs/coverage-matrix.md are in the file lock but unchanged: no factual error provable from the code needed a fix."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Independent reviewer: apply all 15 checks of docs/ai-testing-kit.md section 3. In particular re-check (a) three Full ratings of your own choosing against the test bodies, (b) the 559, 181, 86 and 25 counts against test-markers.tsv, (c) that every app.py line number cited matches demo_app/app.py, (d) that each ASSUMPTION row is marked. Then the Test Lead decides on the REQ-CAT-02 matrix wording and on framework requirement IDs.",
+  "ai_evidence": {
+    "prompt_used": "Kit prompts 4, 2, 1 (2.1); prompt 3 skipped: requirements are one-line statements with no acceptance criteria and every one has open questions, so Gherkin would force invented steps",
+    "data_shared": "none outside the repo; local repo content and orchestrator-prepared marker export",
+    "ai_output_summary": "Claude Code (requirements-analyst sub-agent) produced docs/requirements-review.md: 33 ambiguity entries with 106 questions for the product owner and app.py lines; a traceability table (Full 16, Partial 16, None 1) from test bodies; 0 tests with an orphan req marker, 559 defect-only tests and 25 loosely traced SEC-05 tests; 33 proposed gap tests (no code); section 3 self-check.",
+    "tester_changes": "First-impression ratings of HOME-01 and AUTH-04 as Full (count of 3 cards; alert text only) were lowered to Partial after reading the test bodies. The first count of questions (62) and of requirements without proposals (4) were wrong and corrected to 106 and 3 after recounting. G-07 was first a vague repeat of an existing admin test and was replaced by an admin-after-logout case. The SEC-05 test breakdown was reworded to 61 + 3 + 22 = 86.",
+    "verification_steps": "Each rating checked by reading the test function and the matching app.py lines; three Full ratings re-read (AUTH-05, CONTACT-03, API-03); row ranges in test-markers.tsv added up (211+199+76+42+17+14 = 559; 559+181 = 740; SEC-05 3+3+14+8+58 = 86); all REQ tokens in the TSV listed and found among the 33 IDs; per-requirement test counts compared with coverage-report-8c9a31e.md; ambiguity questions and requirement ratings counted by hand. Not executed: pytest, coverage_report.py, make quality, tasks.py handoff; no browser or CI.",
+    "reviewer": "pending independent review"
+  }
+}
