@@ -1824,7 +1824,7 @@
         "regression tests (defect('DEF-011')) use a register copy, fail on c0cddcb and pass after the fix; make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_handoff_scope.py"
@@ -1836,6 +1836,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T13:53:09+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect (Sonnet). Dependencies T-005 and T-007 COMPLETE. Lock scripts/tasks.py and tests/regression/test_handoff_scope.py, disjoint from T-025."
         }
       ]
     },
@@ -1864,7 +1870,7 @@
         "agents/handoffs/T-025-defect-analyst.json"
       ],
       "acceptance_criteria": [
-        "ENV-001 and ENV-002 status reflect the evidence (e.g. resolved on the CI runner per run 40629495492, still open in the sandbox), citing real runs or files; no other rows changed",
+        "ENV-001 and ENV-002 status reflect the evidence (e.g. resolved on the CI runner per run 40629495492, still open in the sandbox), citing real runs or files; add the later green webkit runs on the CI runner (https://github.com/Bonesarmy/ACE/actions/runs/41360585538 and https://github.com/Bonesarmy/ACE/actions/runs/41646603559, 589 passed each browser, DEMO) as evidence that ENV-001 and ENV-002 do not occur on the runner; no other rows changed",
         "agents/README.md describes the current task/handoff process and register; every coverage-matrix row has the header's cell count (if the matrix is generated, fix it by regenerating, or record an OPEN QUESTION about the generator)",
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
@@ -1873,7 +1879,7 @@
         "docs/defect-register.md logs the next free id after DEF-019 (expected DEF-020; if taken, use the next free id): the framework tests tests/security/test_signal_safety.py (10 tests) and tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist run nested pytest runs without --browser, so they implicitly need chromium; the firefox and webkit regression jobs installed only their own browser, so on those two browsers 11 tests failed each in CI run https://github.com/Bonesarmy/ACE/actions/runs/41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY) and the scrub checks behind the failing assertion never ran there (a test-environment defect, not an observed leak); found by the first CI run on a head with these tests, because the sandbox runs chromium only and the earlier user runs used code without them; Medium (framework, CI evidence); status and the fix commit come from T-033 (workflows install chromium too) and the CI run that closes it, cited by URL and per-browser counts only if T-033 is COMPLETE, otherwise status Open; the diagnosis is confirmed or corrected by T-033 AC1; the residual (implicit chromium dependency in the two test files) is stated. UPDATE (Test Lead, T-033 COMPLETE): status Fixed; fix commit 553041f (workflows install chromium plus the matrix browser in one command); closing run https://github.com/Bonesarmy/ACE/actions/runs/41360585538 (head 553041f, DEMO, BASE_URL empty): chromium, firefox and webkit each 589 passed and 0 failed, gate READY; diagnosis confirmed (T-033 AC1 reproduction with an empty browsers path gives the CI symptoms; AC4 shows the 11 tests passing once chromium is installed); only main.yml was run in CI, the identical scheduled-regression.yml change was not"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "docs/defect-register.md",
         "agents/README.md",
@@ -1892,6 +1898,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T13:53:09+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to defect-analyst (Haiku, exact record edits). Dependencies T-005, T-007, T-033 COMPLETE. ENV AC updated with runs 41360585538 and 41646603559; DEF-019/DEF-020 facts per AC. Lock disjoint from T-024."
         }
       ]
     },
