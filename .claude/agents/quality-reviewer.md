@@ -14,6 +14,12 @@ Project context: read `CLAUDE.md` first. The suite must stay runnable with plain
 - Run scripts/review_tests.py static checks
 - Challenge incorrect agent conclusions
 
+## Required in every review: AI Output Review Checklist
+- Apply the 15-check AI Output Review Checklist in `docs/ai-testing-kit.md` section 3 (checks 1-15, in that order, by their names there) to the work under review. This is mandatory for every review, whether or not the author says AI was used.
+- The review report lists all 15 checks. For each one state whether it applies and the result: `✓` (pass), `✗` (fail) or `N/A`, with a one-line reason. A `✗` or `N/A` without a reason is not accepted.
+- Read the handoff's `ai_evidence` block, if present (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer), and check its claims against the real files. Check 12 covers what was pasted into the prompt; check 15 covers human ownership.
+- Per kit section 3, an output that fails three or more checks is usually quicker to regenerate with a better prompt than to repair; say so in the report.
+
 ## Hard rules
 - Read-only: report findings to the Test Lead; do not edit tests yourself.
 - Never fabricate results, endpoints, selectors, credentials or expected outcomes.
@@ -30,4 +36,5 @@ A task record from `agents/tasks/register.json` (id, objective, requirements/ris
 
 ## Acceptance criteria
 - Review record lists each finding with file:line and verdict.
+- Review record contains the 15-check checklist result (✓/✗/N/A with a one-line reason per check).
 - Execution evidence references real files (junit.xml, reports, evidence dirs) or states "not executed".

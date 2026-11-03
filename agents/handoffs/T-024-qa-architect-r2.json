@@ -1,0 +1,40 @@
+{
+  "task_id": "T-024",
+  "agent": "qa-architect",
+  "inputs_and_dependencies": [
+    "T-024 register entry including the REWORK AC (the spec), the Test Lead rework brief. Depends on T-005 and T-007 (COMPLETE).",
+    "BEFORE COMMIT: afb6d30 ('T-024 sent back for rework ...'). `git reset --hard afb6d30` ran as one plain command; git status --short was empty afterwards. Round-1 handoff agents/handoffs/T-024-qa-architect.json (bb0303f) is frozen and was not edited.",
+    "Read only: agents/handoffs/T-025-defect-analyst.json (prose 'path (description)' entries), agents/handoffs/T-030-qa-architect.json (handoff keys)."
+  ],
+  "files_changed": [
+    "scripts/tasks.py",
+    "tests/regression/test_handoff_scope.py",
+    "tests/regression/test_task_lock_paths.py",
+    "agents/handoffs/T-024-qa-architect-r2.json",
+    "agents/tasks/register.json"
+  ],
+  "test_cases": [
+    "AC1 (handoff names each uncovered entry; handoff file and register exempt): existing parametrized cases in tests/regression/test_handoff_scope.py unchanged and passing (test_covered_or_exempt_files_are_accepted[9], test_an_uncovered_file_rejects_the_handoff[7], test_every_uncovered_entry_is_named, test_a_task_without_locks_covers_nothing_but_the_exempt_files). Changed: scope_errors now reduces each entry with the new entry_path() and names the path token in the error.",
+    "AC2 (validate checks open tasks only): existing tests unchanged and passing (test_validate_flags_an_open_task_whose_stored_handoff_is_out_of_scope, test_validate_checks_every_open_status[2], test_validate_does_not_recheck_historical_tasks[2], test_validate_accepts_an_open_task_in_scope_with_exempt_files, test_validate_exempts_only_the_tasks_own_handoff). The scope check is still applied only to open tasks.",
+    "AC3 (defect DEF-011 marker, register copy, make quality): module pytestmark unchanged; every test uses a tmp_path checkout copy. make quality recipe commands are listed in execution_evidence.",
+    "REWORK AC, parsing rule: entry_path(entry) = everything before the FIRST ' ' + '(' when the entry ends with ')' (regex ^(.+?) \\(.*\\)$ with DOTALL); any other entry is taken whole. So bare paths may contain spaces or parentheses ('my dir/a.py', 'dir(1)/a.py'); the description may contain any text including nested parentheses; a path that itself contains ' (' cannot use the prose form (it is cut there) and must be written bare. The rule is in the docstring of entry_path and scope_errors. Then the existing normalise/covers rules apply to the path token. Exemptions unchanged.",
+    "REWORK AC, new tests in test_handoff_scope.py: test_prose_form_entry_is_accepted_when_covered[7] (prose, nested-parens, first-paren, dir, handoff-itself, register, bare); test_prose_form_entry_is_rejected_when_uncovered_naming_the_path (asserts \"'README.md'\" in the error, register unchanged, status stays IN_PROGRESS); test_a_covered_description_does_not_cover_an_uncovered_path; test_paths_with_spaces_or_parentheses[7] (space-bare, space-prose, space-uncovered, parens-bare, parens-prose, parens-uncovered, space-paren-cut); test_validate_accepts_a_prose_form_handoff_of_an_open_task. Total 17 new test items. REPLACED: test_prose_entries_are_rejected_not_matched (round 1) asserted that 'scripts/tasks.py (changed the handoff command)' is REJECTED; that is the opposite of the REWORK AC, so it was removed and the prose-form tests above supersede it (the uncovered-prose rejection is kept in test_prose_form_entry_is_rejected_when_uncovered_naming_the_path).",
+    "REWORK AC, F1 fixtures: in tests/regression/test_task_lock_paths.py 'x' was added to files_locked of the T-900 task in test_validate_gives_the_same_result_from_any_cwd (['tests/ui', 'x']) and test_handoff_from_subdirectory_is_stored_repo_relative (['tests/ok.py', 'x']). files_changed and all assertions are untouched. Both pass.",
+    "REWORK AC, live register: `python scripts/tasks.py validate` on the real register at this head prints 'register valid (33 tasks)' (T-025's prose handoff included)."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "NOT EXECUTED IN CI: no GitHub Actions run. Nothing here is target coverage; these are framework regression tests.",
+    "RAN, the five make quality recipe commands, one at a time, from the worktree with /home/user/ACE/.venv, after the last edit: `ruff check .` -> 'All checks passed!'; `ruff format --check .` -> '100 files already formatted'; `mypy .` -> 'Success: no issues found in 69 source files'; `python scripts/review_tests.py` -> '0 finding(s)'; `python scripts/tasks.py validate` -> 'register valid (33 tasks)'. `make quality` itself was not run (its recipe uses a relative .venv path; the worktree has none).",
+    "RAN: `pytest -q -p no:cacheprovider tests/regression` -> '479 passed, 4 errors in 59.01s'. RAN: the same with `-n 2` -> '479 passed, 4 errors in 32.17s'. The 4 errors are identical in both runs and are setup errors, not failures: test_exploratory_findings.py::test_catalogue_search_echoes_query_as_typed[chromium], test_exploratory_findings.py::test_long_item_name_does_not_overflow_320px[chromium], test_performance_observations.py::test_page_load_within_budget[chromium-/] and [chromium-/catalogue]. Cause: 'BrowserType.launch: Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/...' (no Playwright browser in this sandbox). They are not touched by this task; so the directory does NOT fully pass here: all 479 non-browser tests pass, the 4 browser tests did not run. Independent verification with a browser installed is needed to see them green. Counts are from the terminal summary lines; results.json was not read.",
+    "REFUSALS: none. Every command ran as a plain, separate command with absolute paths; nothing was refused, so no denial altered the evidence."
+  ],
+  "risks_and_issues": [
+    "Behaviour change: an entry like 'x (y)' is now read as path 'x'. A bare path that contains ' (' and ends with ')' (for example 'docs/a (1)') is cut at ' (' and read as 'docs/a'; it can fail or, if 'docs/a' is locked, be wrongly covered. No such path exists in the repo; a dedicated test (space-paren-cut) pins the behaviour.",
+    "The description is never read as a path, so naming a locked file in it does not cover anything (test_a_covered_description_does_not_cover_an_uncovered_path).",
+    "The round-1 test test_prose_entries_are_rejected_not_matched was removed because it contradicts the REWORK AC (see test_cases).",
+    "The 4 browser-dependent regression tests could not run in this sandbox (missing Chromium)."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Reviewer: diff against afb6d30 (scripts/tasks.py, the two test files, this handoff, the T-024 register hunk); run tests/regression plain and -n 2 on a host with a Playwright browser to confirm the 4 browser tests; run tasks.py validate on the real register."
+}

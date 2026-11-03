@@ -70,6 +70,20 @@ class Register(BaseModel):
     tasks: list[Task] = Field(default_factory=list)
 
 
+class AIEvidence(BaseModel):
+    """Evidence Template fields of docs/ai-testing-kit.md section 4 (Verification record)."""
+
+    model_config = ConfigDict(extra="forbid")
+    prompt_used: str = Field(
+        min_length=1, description="kit prompt number (e.g. 'Prompt 25') or the prompt text; note changes"
+    )
+    data_shared: str = Field(min_length=1, description="what went into the prompt and that it was sanitised")
+    verification_steps: str = Field(min_length=1, description="how the output was checked; name real files or commands")
+    ai_output_summary: str | None = Field(default=None, description="summary of, or link to, the raw AI output")
+    tester_changes: str | None = Field(default=None, description="what the human removed, corrected or added, and why")
+    reviewer: str | None = Field(default=None, description="who else checked it, and when")
+
+
 class Handoff(BaseModel):
     model_config = ConfigDict(extra="forbid")
     task_id: str = Field(pattern=r"^T-\d{3}$")
@@ -82,3 +96,6 @@ class Handoff(BaseModel):
     risks_and_issues: list[str]
     completion_status: Status
     next_action: str
+    ai_evidence: AIEvidence | None = Field(
+        default=None, description="optional AI-assisted work record (docs/ai-testing-kit.md section 4)"
+    )

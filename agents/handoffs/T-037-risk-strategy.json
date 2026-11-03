@@ -1,0 +1,47 @@
+{
+  "task_id": "T-037",
+  "agent": "risk-strategy",
+  "inputs_and_dependencies": [
+    "T-037 register entry (4 acceptance criteria; they are the spec). Dependency T-035 (evidence block), done.",
+    "BEFORE COMMIT: 8c9a31e (worktree prepared by the orchestrator; T-037 already IN_PROGRESS).",
+    "Read: docs/ai-testing-kit.md section 2.4 and section 3, docs/risk-register.md, docs/test-strategy.md, docs/test-plan.md, docs/requirements.json (risk names), agents/handoffs/T-035-qa-architect.json (key layout), and the orchestrator-prepared inputs test-markers.tsv, results-534bd8c.json and coverage-report-8c9a31e.md.",
+    "CI evidence cited, not re-fetched: runs 41360585538 (head 553041f) and 41646603559, 589 passed per browser, READY, DEMO."
+  ],
+  "files_changed": [
+    "docs/risk-register.md",
+    "docs/test-strategy.md",
+    "docs/test-plan.md",
+    "agents/handoffs/T-037-risk-strategy.json"
+  ],
+  "test_cases": [
+    "AC1 Prompts 13-16 named in the docs and the handoff. Risk register: 14 product risks rated, every rating marked (G) guess, category review, risk-to-test table by file::name, 'High risks with no covering test: none', and four proposed gap actions A-1 to A-4 (proposals only). Prioritisation uses register risks only; no time or duration figure was invented ([TO CONFIRM] used). Docs marked DEMO scope.",
+    "AC2 Evidence block below carries prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps and reviewer, naming prompts 13-16. Validation by tasks.py handoff is for the orchestrator to run; not run by me.",
+    "AC3 Independent review applies the 15-check checklist: pending. Self-applied checks 1, 2, 9 and 10 are listed in docs/test-strategy.md section 9, with results pass or pass with caveats. Checks 3 to 8 and 11 to 15 not applied by me.",
+    "AC4 No new test written. Gaps needing tests (A-1 to A-4, P-1, P-2) are proposals only."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "NOT EXECUTED IN CI: no GitHub Actions run for this work. Documents only; nothing here is target coverage (DEMO).",
+    "I ran no commands: my role has no shell. The orchestrator did the shell steps (worktree, marker export, tasks.py, make quality). make quality: not run by me; the orchestrator runs it.",
+    "Counts come from orchestrator-prepared files: test-markers.tsv (740 collected tests at 8c9a31e), results-534bd8c.json (662 passed, 2 failed: tests/visual/test_visual.py::test_page_matches_baseline chromium-/ and chromium-/login, ENV-001/002, DEMO), and the two cited CI runs. Hand arithmetic (142 marker rows, 140 unique, 54 non-redaction) is not a tool count.",
+    "REFUSALS: none. No tool call was refused."
+  ],
+  "risks_and_issues": [
+    "Every likelihood and impact rating is a guess (no real target, no incident data); the High threshold (score 6 or more) is my choice. Re-rate with the system owners.",
+    "RSK-10 mitigation text was narrowed: the old register said catalogue/dashboard escape tests, but the marker export shows one catalogue-path test and none for the dashboard.",
+    "About 600 of 740 collected rows have an empty risk column, so risk-to-test mapping undercounts coverage of product risks. Proposal only.",
+    "Test bodies were not individually opened; mapping rests on risk markers. I did not reconcile 740 collected with 664 executed in the local run.",
+    "The artefact grep for CI run 41646603559 is still pending with the user, so the secrets-in-artefacts claim is unconfirmed.",
+    "Independent review not done; the CI run numbers were cited from the brief and not re-fetched."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Orchestrator: run tasks.py handoff and make quality, then commit. Independent reviewer: apply all 15 checks of docs/ai-testing-kit.md section 3, spot-check at least five file::name entries and the RSK-10 narrowing against tests/security/test_security.py, and decide on the guessed ratings and the A-1 to A-4 proposals.",
+  "ai_evidence": {
+    "prompt_used": "Kit prompts 13-16 (2.4)",
+    "data_shared": "none outside the repo; local repo content and orchestrator-prepared marker export and results.json",
+    "ai_output_summary": "Claude Code (risk-strategy sub-agent) rewrote docs/risk-register.md (14 risks rated, all marked as guesses, category review, risk-to-test table, high risks with no covering test: none, 4 proposed actions), tightened docs/test-strategy.md (scope, measurable exit criteria, [TO CONFIRM] items, ranked ten-point Challenge section, self-applied checks 1, 2, 9, 10) and added an execution-priority section to docs/test-plan.md.",
+    "tester_changes": "None yet; no human has edited the output. Self-corrections during drafting: the challenge point on risk-marker counts was recomputed (140 risk-marked rows, 86 redaction, 54 others) after a first wording mixed them up.",
+    "verification_steps": "Read the source docs and orchestrator-prepared inputs; looked up every cited test name in test-markers.tsv; confirmed the RSK-10 test body in tests/security/test_security.py by grep; hand-summed the per-risk marker counts (142, two multi-risk rows, 140 unique) against coverage-report-8c9a31e.md. Not executed: any test, make quality, tasks.py, CI.",
+    "reviewer": "pending independent review"
+  }
+}

@@ -378,8 +378,16 @@
       "agent": "release-assurance",
       "inputs": [],
       "dependencies": [
-        "T-003",
-        "T-004"
+        "T-035",
+        "T-036",
+        "T-037",
+        "T-038",
+        "T-039",
+        "T-040",
+        "T-041",
+        "T-042",
+        "T-043",
+        "T-044"
       ],
       "deliverables": [
         "docs/release-assessment.md"
@@ -388,7 +396,8 @@
         "uses quality_gate.py output",
         "CI evidence is cited from real runs and labelled DEMO: the 3-browser run https://github.com/Bonesarmy/ACE/actions/runs/41360585538 (head 553041f; chromium, firefox and webkit each 589 passed, gate READY, guard OK, no results-only artifact; artifact names and digest prefixes as in the T-033 approval note), with sha256 of results.json and junit.xml per browser only if taken from artifacts the user downloaded, otherwise stated as not executed (artifact downloads are blocked for the agents); the assessment states whether the head it assesses still equals 553041f in code, tests and workflows (git diff --stat 553041f..HEAD), else labels the run historical",
         "records the CI-hold procedure result honestly: N, A, C and D done (N run 41235142009; A run 41359199646; C run 41359197222; D run 41359629618 normal and 41360036209 cancelled and withheld); B (secret grep with the user's throwaway STANDARD_PASSWORD secret, on 553041f or later) done or explicitly 'not executed' with the CI hold still in force; no claim about a real target and no release recommendation while B is not executed; the user must delete the remote branches ci-hold-pr and ci-hold-timeout (the latter carries a 1-minute timeout and must never be merged)",
-        "lists the known residuals: nested pytest runs in tests/security depend implicitly on chromium (DEF-020 residual); scheduled-regression.yml install change not run in CI; guard rm -rf glob-loop residual and the T-029 F7 chmod limit; runner PATH and tool versions unverified; webkit did not receive the cancel in run 41359199646 (GitHub propagation, not a guard failure); sandbox runs chromium only; a human approves"
+        "lists the known residuals: nested pytest runs in tests/security depend implicitly on chromium (DEF-020 residual); scheduled-regression.yml install change not run in CI; guard rm -rf glob-loop residual and the T-029 F7 chmod limit; runner PATH and tool versions unverified; webkit did not receive the cancel in run 41359199646 (GitHub propagation, not a guard failure); sandbox runs chromium only; a human approves",
+        "Uses kit prompts 36-38 (test summary, plain-English summary, known issues) and the 15-check checklist from docs/ai-testing-kit.md; every figure comes from test-results/results.json or cited CI runs; evidence block recorded; human approval required"
       ],
       "priority": "P1",
       "status": "IN_PROGRESS",
@@ -1821,21 +1830,68 @@
       "acceptance_criteria": [
         "tasks.py handoff fails with a clear error naming each files_changed entry not covered (via the existing normalise/overlaps rules) by files_locked; the handoff file itself and agents/tasks/register.json are exempt",
         "validate reports scope violations only for open tasks; COMPLETE and REJECTED tasks are historical and not re-checked, so the live register stays valid",
-        "regression tests (defect('DEF-011')) use a register copy, fail on c0cddcb and pass after the fix; make quality passes"
+        "regression tests (defect('DEF-011')) use a register copy, fail on c0cddcb and pass after the fix; make quality passes",
+        "REWORK AC: a files_changed entry written as 'path (description)' is read by its leading path token (the trailing ' (...)' description is stripped; the rule is stated in the error text or a comment), so existing prose handoffs stay readable; the live register validates with T-025's handoff (0c0ed5d) merged; tests cover the prose form, a bare path, an uncovered path and a path with spaces or parentheses in the description; the fixtures of test_validate_gives_the_same_result_from_any_cwd and test_handoff_from_subdirectory_is_stored_repo_relative in tests/regression/test_task_lock_paths.py are fixed so their files_changed lies inside files_locked, with no weakening of what they assert; the whole tests/regression directory passes (plain and -n 2) before handoff, counts taken from the run"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/tasks.py",
-        "tests/regression/test_handoff_scope.py"
+        "tests/regression/test_handoff_scope.py",
+        "tests/regression/test_task_lock_paths.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-024-qa-architect.json",
+        "agents/handoffs/T-024-qa-architect-r2.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T05:22:19+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T13:53:09+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect (Sonnet). Dependencies T-005 and T-007 COMPLETE. Lock scripts/tasks.py and tests/regression/test_handoff_scope.py, disjoint from T-025."
+        },
+        {
+          "at": "2026-11-03T13:54:17+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T13:56:06+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-024-qa-architect.json"
+        },
+        {
+          "at": "2026-11-03T14:00:55+00:00",
+          "status": "IN_PROGRESS",
+          "by": "test-lead",
+          "note": "Request changes: F1 two old tests in test_task_lock_paths.py fail at bb0303f; F2 validate fails on 'path (description)' entries; see the REWORK AC"
+        },
+        {
+          "at": "2026-11-03T14:04:42+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-024-qa-architect-r2.json"
+        },
+        {
+          "at": "2026-11-03T14:08:24+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 39f9d0f on the independent review (APPROVE-READY): rule documented in entry_path and pinned by tests; exemptions intact; only open tasks scope-checked; F1 fixed by adding x to the two fixtures' files_locked with no assertion changed; whole tests/regression 483 passed plain and -n 2; validate and make quality pass. N1 and N2 go to T-034 as guidance; N3 accepted (strict, fail-safe)."
+        },
+        {
+          "at": "2026-11-03T14:08:24+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; locks released."
         }
       ]
     },
@@ -1864,7 +1920,7 @@
         "agents/handoffs/T-025-defect-analyst.json"
       ],
       "acceptance_criteria": [
-        "ENV-001 and ENV-002 status reflect the evidence (e.g. resolved on the CI runner per run 40629495492, still open in the sandbox), citing real runs or files; no other rows changed",
+        "ENV-001 and ENV-002 status reflect the evidence (e.g. resolved on the CI runner per run 40629495492, still open in the sandbox), citing real runs or files; add the later green webkit runs on the CI runner (https://github.com/Bonesarmy/ACE/actions/runs/41360585538 and https://github.com/Bonesarmy/ACE/actions/runs/41646603559, 589 passed each browser, DEMO) as evidence that ENV-001 and ENV-002 do not occur on the runner; no other rows changed",
         "agents/README.md describes the current task/handoff process and register; every coverage-matrix row has the header's cell count (if the matrix is generated, fix it by regenerating, or record an OPEN QUESTION about the generator)",
         "test_concurrent_api_demo_smoke gains @pytest.mark.req('REQ-NFR-PERF-01') and test_page_beyond_last_returns_empty_list gains @pytest.mark.risk (the RSK-ID its sibling API pagination tests use); test_product_grid_adapts closes its browser context in try/finally or a fixture; no other test change",
         "every 208/208, 96/96 or 'all three browsers' claim in README.md, docs/execution-report.md, docs/coverage-matrix.md, docs/risk-register.md and docs/defect-register.md is replaced by figures from the current results.json and the human-run CI on the current head (run URL and per-browser counts), or explicitly marked historical with its commit; nothing is presented as target coverage (DEMO)",
@@ -1873,7 +1929,7 @@
         "docs/defect-register.md logs the next free id after DEF-019 (expected DEF-020; if taken, use the next free id): the framework tests tests/security/test_signal_safety.py (10 tests) and tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist run nested pytest runs without --browser, so they implicitly need chromium; the firefox and webkit regression jobs installed only their own browser, so on those two browsers 11 tests failed each in CI run https://github.com/Bonesarmy/ACE/actions/runs/41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY) and the scrub checks behind the failing assertion never ran there (a test-environment defect, not an observed leak); found by the first CI run on a head with these tests, because the sandbox runs chromium only and the earlier user runs used code without them; Medium (framework, CI evidence); status and the fix commit come from T-033 (workflows install chromium too) and the CI run that closes it, cited by URL and per-browser counts only if T-033 is COMPLETE, otherwise status Open; the diagnosis is confirmed or corrected by T-033 AC1; the residual (implicit chromium dependency in the two test files) is stated. UPDATE (Test Lead, T-033 COMPLETE): status Fixed; fix commit 553041f (workflows install chromium plus the matrix browser in one command); closing run https://github.com/Bonesarmy/ACE/actions/runs/41360585538 (head 553041f, DEMO, BASE_URL empty): chromium, firefox and webkit each 589 passed and 0 failed, gate READY; diagnosis confirmed (T-033 AC1 reproduction with an empty browsers path gives the CI symptoms; AC4 shows the 11 tests passing once chromium is installed); only main.yml was run in CI, the identical scheduled-regression.yml change was not"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "COMPLETE",
       "files_locked": [
         "docs/defect-register.md",
         "agents/README.md",
@@ -1885,13 +1941,45 @@
         "tests/api/test_items_api.py",
         "tests/responsive/test_responsive.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-025-defect-analyst.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T05:22:19+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T13:53:09+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to defect-analyst (Haiku, exact record edits). Dependencies T-005, T-007, T-033 COMPLETE. ENV AC updated with runs 41360585538 and 41646603559; DEF-019/DEF-020 facts per AC. Lock disjoint from T-024."
+        },
+        {
+          "at": "2026-11-03T13:54:15+00:00",
+          "status": "IN_PROGRESS",
+          "by": "defect-analyst",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T13:58:22+00:00",
+          "status": "REVIEW",
+          "by": "defect-analyst",
+          "note": "handoff agents/handoffs/T-025-defect-analyst.json"
+        },
+        {
+          "at": "2026-11-03T14:07:36+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 0c0ed5d on the independent review: no wrong figure, run ID or commit; scope (9 locked files, handoff, register), markers, grid-test try/finally and tooling OK; wording items go to T-034."
+        },
+        {
+          "at": "2026-11-03T14:07:36+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; locks released."
         }
       ]
     },
@@ -2397,17 +2485,49 @@
         "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: with the pre-T-031 UPLOAD_GATE (as at 52228cf) restored in the scratch copy the new F1 case fails (it discriminates); with the three workflows restored to 294673a (before T-029) in the scratch copy the new F4 and F2 cases fail while the 178 old ids still pass, and at the task head all pass; the reviewer also appends || always() after the hashFiles term in main.yml 'Upload results.json only (artifacts withheld)' and the wiring test fails naming file and step, and rewrites one real upload step of main.yml in flow style and the wiring test fails naming file and line. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author may run only collect-only and -k wiring; the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
       ],
       "priority": "P3",
-      "status": "BACKLOG",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-032-qa-architect.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T17:04:54+00:00",
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T14:16:20+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect (Sonnet). Dependencies T-031 and T-029 COMPLETE. Lock tests/regression/test_artifact_guard.py free."
+        },
+        {
+          "at": "2026-11-03T14:17:21+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:23:34+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-032-qa-architect.json"
+        },
+        {
+          "at": "2026-11-03T14:29:08+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 0ccd734 on the independent review (APPROVE-READY): mutation proofs held (pre-T-031 gate fails F1; 294673a guard fails exactly the 8 new cases x3 with 0 old ids; || always() and flow-style mutations fail naming file/step/line); 178 old ids kept (comm), 211 total; file 211 passed, tests/regression 516 passed plain and -n 2; make quality passes. Notes accepted: .venv/.git cases are regression pins not discriminating; .orig-gone check trivial (sha256 decoy is the real one); handoff ids compared by eye, confirmed by comm."
+        },
+        {
+          "at": "2026-11-03T14:29:08+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; lock released."
         }
       ]
     },
@@ -2485,6 +2605,544 @@
           "status": "COMPLETE",
           "by": "test-lead",
           "note": "Complete at 553041f. Diagnosis confirmed and fixed; AC4 CI run 41360585538 (553041f) is the first all-green 3-browser DEMO run on the current code (589 passed on each browser). DEF-020 status and the fix commit pass to T-025, which logs it as Fixed citing this run; the lock on main.yml and scheduled-regression.yml is released."
+        }
+      ]
+    },
+    {
+      "id": "T-034",
+      "objective": "Wording fixes from the T-025 review (records only, no figure changes): misdated heading and an over-strong commit link in README.md and docs/execution-report.md, and a stale task status in agents/README.md.",
+      "requirements": [],
+      "risks": [],
+      "agent": "defect-analyst",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "README.md",
+        "docs/execution-report.md",
+        "agents/README.md",
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
+      "acceptance_criteria": [
+        "README.md:124-128: the heading 'Latest real result (demo, 2026-10-28)' no longer sits over the current-CI lines for runs 41360585538 and 41646603559 (retitle it or date each line); no figure, run ID or commit changes",
+        "README.md:125 and docs/execution-report.md:66: 'as recorded at commit 4ccad92' becomes 'recorded in the report section for 4ccad92' (the link is inferred from the section header); nothing else changes",
+        "agents/README.md: the register snapshot no longer says T-025 is IN_PROGRESS (T-025 is COMPLETE) and matches tasks.py list; git diff shows only these wording edits; make quality passes",
+        "agents/README.md handoff guidance (T-024 review N1, N2): a files_changed entry is one path, optionally followed by ' (description)'; the scope check reads the text before the first ' (' when the entry ends with ')', so comma-joined path lists and 'path: prose' entries are not accepted for open tasks; a description can hide another path (e.g. 'a.py (also changed: b.py)' is checked as a.py only), so list every changed file as its own entry; only open tasks are checked, COMPLETE and REJECTED handoffs are historical"
+      ],
+      "priority": "P3",
+      "status": "COMPLETE",
+      "files_locked": [
+        "README.md",
+        "docs/execution-report.md",
+        "agents/README.md",
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T14:07:41+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:10:48+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to defect-analyst (Haiku). Records-only wording fixes; locks README.md, docs/execution-report.md, agents/README.md free."
+        },
+        {
+          "at": "2026-11-03T14:11:34+00:00",
+          "status": "IN_PROGRESS",
+          "by": "defect-analyst",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:13:10+00:00",
+          "status": "REVIEW",
+          "by": "defect-analyst",
+          "note": "handoff agents/handoffs/T-034-defect-analyst.json"
+        },
+        {
+          "at": "2026-11-03T14:15:06+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 6a1dbf2 on the independent review (APPROVE-READY): 5 expected files only; word-diff shows wording, 2026-10-28 dates and snapshot counts, no run ID or commit changed; AC1, AC2 (execution-report.md:66 reworded to the intent), AC3 and AC4 met; validate passes. Notes accepted: snapshot says T-034 IN_PROGRESS (line says it drifts), handoff cites register.json as 8 lines vs 18 in the diff stat."
+        },
+        {
+          "at": "2026-11-03T14:15:06+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; locks released."
+        }
+      ]
+    },
+    {
+      "id": "T-035",
+      "objective": "Stage 1 of the Trustworthy AI Testing Kit: add the kit copy, apply the 15-check checklist in every review, and add the Evidence Template fields to the handoff contract.",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [
+        "/tmp/claude-0/-home-user-ACE/e8cbec32-4fbd-5108-8043-a3de2e13fe16/scratchpad/aikit/out/kit.md (user kit; the orchestrator provides it to the worktree)"
+      ],
+      "dependencies": [],
+      "deliverables": [
+        "docs/ai-testing-kit.md",
+        ".claude/agents/quality-reviewer.md",
+        "agents/contracts/models.py",
+        "agents/contracts/handoff.schema.json",
+        "agents/contracts/task-contract.md",
+        "agents/README.md",
+        "tests/regression/test_handoff_evidence.py",
+        "agents/handoffs/T-035-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "docs/ai-testing-kit.md is a faithful Markdown copy of the user's kit (38 prompts, 15-check checklist, Evidence Template), licence text unchanged, prompts unedited",
+        "quality-reviewer.md requires the 15-check checklist in every review, reporting which checks apply and their result",
+        "Handoff model and handoff.schema.json gain an optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer); schema regenerated via tasks.py schema; every existing handoff still validates",
+        "tests/regression/test_handoff_evidence.py covers valid (absent, full, partial) and invalid (unknown key, wrong type) cases; whole tests/regression passes plain and with -n 2",
+        "task-contract.md (new) and agents/README.md tell workers to record the kit prompt used and how they verified",
+        "No lock overlap with T-006; make quality passes"
+      ],
+      "priority": "P1",
+      "status": "COMPLETE",
+      "files_locked": [
+        "docs/ai-testing-kit.md",
+        ".claude/agents/quality-reviewer.md",
+        "agents/contracts/models.py",
+        "agents/contracts/handoff.schema.json",
+        "agents/contracts/task-contract.md",
+        "agents/README.md",
+        "tests/regression/test_handoff_evidence.py",
+        "agents/handoffs/T-035-qa-architect.json"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-035-qa-architect.json"
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:26+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:35:35+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Assigned to qa-architect (Sonnet). Lock disjoint from T-006 (docs/release-assessment.md)."
+        },
+        {
+          "at": "2026-11-03T14:37:23+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:42:34+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-035-qa-architect.json"
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Review APPROVE-READY at 8d9ba1c: 0/15 checks failed, 592 regression pass plain and -n 2, make quality ok, mutation proofs held. Follow-ups: marker defect('T-035') non-standard (accepted, fix when file next touched); whitespace-only prompt_used accepted by min_length (note); worker used a stdin heredoc instead of Edit, disclosed, process lapse."
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
+        }
+      ]
+    },
+    {
+      "id": "T-036",
+      "objective": "Kit 2.1 (prompts 1-4): ambiguity review and strict traceability of the demo-app requirements; propose gap tests.",
+      "requirements": [],
+      "risks": [],
+      "agent": "requirements-analyst",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "docs/requirements.json",
+        "docs/coverage-matrix.md",
+        "docs/requirements-review.md",
+        "agents/handoffs/T-036-requirements-analyst.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 1, 2 (and 4 if used) named; ambiguities and untraced requirements listed with evidence from demo_app/app.py; Gherkin (prompt 3) optional and stated if skipped; requirements.json/coverage-matrix changes keep scripts/coverage_report.py working",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "REVIEW",
+      "files_locked": [
+        "docs/requirements.json",
+        "docs/coverage-matrix.md",
+        "docs/requirements-review.md",
+        "agents/handoffs/T-036-requirements-analyst.json"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-036-requirements-analyst.json"
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:27+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Wave 1; docs-only lock, disjoint from T-037."
+        },
+        {
+          "at": "2026-11-03T14:48:05+00:00",
+          "status": "IN_PROGRESS",
+          "by": "requirements-analyst",
+          "note": "Started; tasks.py run by the orchestrator because the requirements-analyst role has no shell"
+        },
+        {
+          "at": "2026-11-03T14:55:15+00:00",
+          "status": "REVIEW",
+          "by": "requirements-analyst",
+          "note": "handoff agents/handoffs/T-036-requirements-analyst.json"
+        }
+      ]
+    },
+    {
+      "id": "T-037",
+      "objective": "Kit 2.4 (prompts 13-16): challenge the test strategy, list uncovered high risks, risk-based prioritisation.",
+      "requirements": [],
+      "risks": [],
+      "agent": "risk-strategy",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "docs/risk-register.md",
+        "docs/test-strategy.md",
+        "docs/test-plan.md",
+        "agents/handoffs/T-037-risk-strategy.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 13-16 named; each uncovered high risk cites a real test or states none; prioritisation uses register risks only, no invented figures",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "REVIEW",
+      "files_locked": [
+        "docs/risk-register.md",
+        "docs/test-strategy.md",
+        "docs/test-plan.md",
+        "agents/handoffs/T-037-risk-strategy.json"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-037-risk-strategy.json"
+      ],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:27+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:46:40+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Wave 1; docs-only lock, disjoint from T-036."
+        },
+        {
+          "at": "2026-11-03T14:48:20+00:00",
+          "status": "IN_PROGRESS",
+          "by": "risk-strategy",
+          "note": "Started; tasks.py run by the orchestrator because the risk-strategy role has no shell"
+        },
+        {
+          "at": "2026-11-03T14:51:56+00:00",
+          "status": "REVIEW",
+          "by": "risk-strategy",
+          "note": "handoff agents/handoffs/T-037-risk-strategy.json"
+        }
+      ]
+    },
+    {
+      "id": "T-038",
+      "objective": "Kit 2.6 (prompts 21-24): UK-safe fictional test data with one row per equivalence class, using the demo app's real fields (contact: name<=50, email, topic, message; login; items name 1-100, price).",
+      "requirements": [],
+      "risks": [],
+      "agent": "data-environment",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "framework/data/factories.py",
+        "tests/regression/test_factories.py",
+        "docs/test-data.md",
+        "agents/handoffs/T-038-data-environment.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 21-24 named; data uses example.com and Ofcom 07700 900xxx only, no real personal data; factories tested; existing tests unaffected (full tests/regression and tests/ui pass)",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "framework/data/factories.py",
+        "tests/regression/test_factories.py",
+        "docs/test-data.md",
+        "agents/handoffs/T-038-data-environment.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:27+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-041",
+      "objective": "Kit 2.9 (prompts 32-35): WCAG 2.2 checks (2.4.11, 2.5.8, 3.3.7, 3.3.8) automated where feasible, manual scripts otherwise.",
+      "requirements": [],
+      "risks": [],
+      "agent": "accessibility-engineer",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "tests/accessibility/test_a11y_wcag22.py",
+        "docs/manual-a11y-scripts.md",
+        "agents/handoffs/T-041-accessibility-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 32-35 named; criteria not automatable are marked manual not passed; tests req+risk marked, DEMO-labelled; tests/accessibility passes plain and -n 2 on Chromium",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/accessibility/test_a11y_wcag22.py",
+        "docs/manual-a11y-scripts.md",
+        "agents/handoffs/T-041-accessibility-engineer.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:27+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-039",
+      "objective": "Kit 2.2 (prompts 5-8): boundary, equivalence, input-attack (accented names, apostrophes, emoji, RTL) and state/timing edge-case tests for the contact form and items API/search using T-038 data.",
+      "requirements": [],
+      "risks": [],
+      "agent": "ui-engineer",
+      "inputs": [],
+      "dependencies": [
+        "T-035",
+        "T-038"
+      ],
+      "deliverables": [
+        "tests/ui/test_contact_edge_cases.py",
+        "tests/api/test_items_edge_cases.py",
+        "agents/handoffs/T-039-ui-engineer.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 5-8 named; each test traces to a real demo_app field or rule; no sleeps; any real defect found is reported, not hidden by weakening the assertion; new tests pass plain and -n 2",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "tests/ui/test_contact_edge_cases.py",
+        "tests/api/test_items_edge_cases.py",
+        "agents/handoffs/T-039-ui-engineer.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:27+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-040",
+      "objective": "Kit 2.7 (prompts 25, 27, 28; 26 Cypress is not applicable): senior-SDET review of the Playwright/pytest suite and flaky-test diagnosis; findings only, no code edits.",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "docs/automation-review.md",
+        "agents/handoffs/T-040-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 25, 27, 28 named and 26 marked N/A; each finding has file:line and severity, verified against code; follow-up tasks proposed, not done",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P2",
+      "status": "BACKLOG",
+      "files_locked": [
+        "docs/automation-review.md",
+        "agents/handoffs/T-040-qa-architect.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-043",
+      "objective": "Kit 2.5 (prompts 17-20): charters and persona sessions (assistive tech, low confidence) against the demo app.",
+      "requirements": [],
+      "risks": [],
+      "agent": "exploratory-tester",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "docs/exploratory-sessions.md",
+        "agents/handoffs/T-043-exploratory-tester.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 17-20 named; sessions executed against the demo app with real observations or marked not executed; defects proposed for the register, not self-logged",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "docs/exploratory-sessions.md",
+        "agents/handoffs/T-043-exploratory-tester.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-042",
+      "objective": "Kit 2.3 (prompts 9-12): clarity rewrite, severity against a stated scale, duplicate check across DEF-001..020.",
+      "requirements": [],
+      "risks": [],
+      "agent": "defect-analyst",
+      "inputs": [],
+      "dependencies": [
+        "T-035",
+        "T-043"
+      ],
+      "deliverables": [
+        "docs/defect-register.md",
+        "agents/handoffs/T-042-defect-analyst.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 9-12 named; stated severity scale quoted; no defect facts, IDs or statuses changed without evidence; duplicates listed",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "docs/defect-register.md",
+        "agents/handoffs/T-042-defect-analyst.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "T-044",
+      "objective": "Kit 2.8 (prompts 29-31): change-based regression selection script and overlapping-test finder.",
+      "requirements": [],
+      "risks": [],
+      "agent": "qa-architect",
+      "inputs": [],
+      "dependencies": [
+        "T-035"
+      ],
+      "deliverables": [
+        "scripts/select_regression.py",
+        "tests/regression/test_select_regression.py",
+        "docs/regression-selection.md",
+        "agents/handoffs/T-044-qa-architect.json"
+      ],
+      "acceptance_criteria": [
+        "Prompts 29-31 named; script maps changed files to markers/tests deterministically, no AI calls, runnable with plain python; regression tests pass plain and -n 2",
+        "Handoff carries the optional evidence block (prompt_used, data_shared, ai_output_summary, tester_changes, verification_steps, reviewer) with the kit prompt numbers named in this task, and validates via tasks.py handoff",
+        "Independent review applies the 15-check AI Output Review Checklist (docs/ai-testing-kit.md) and reports which checks apply and each result",
+        "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "scripts/select_regression.py",
+        "tests/regression/test_select_regression.py",
+        "docs/regression-selection.md",
+        "agents/handoffs/T-044-qa-architect.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:35:28+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }

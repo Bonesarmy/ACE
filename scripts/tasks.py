@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import posixpath
+import re
 import subprocess
 import sys
 import unicodedata
@@ -176,6 +177,52 @@ def overlaps(a: str, b: str) -> bool:
     return pa[:n] == pb[:n]
 
 
+SCOPE_EXEMPT = ("agents/tasks/register.json",)  # written by tasks.py itself, never locked
+
+
+def covers(locked: str, changed: str) -> bool:
+    """True when `locked` is `changed` or a directory containing it (unlike overlaps, not symmetric)."""
+    pl, pc = PurePosixPath(normalise(locked)).parts, PurePosixPath(normalise(changed)).parts
+    return pc[: len(pl)] == pl
+
+
+PROSE_ENTRY = re.compile(r"^(?P<path>.+?) \(.*\)$", re.DOTALL)
+
+
+def entry_path(entry: str) -> str:
+    """The path of a files_changed entry: its leading path token.
+
+    Existing handoffs write "path (description)". The path is everything before the FIRST " (" (a space then an
+    opening parenthesis), provided the entry ends with ")"; that trailing " (...)" is the description and is
+    dropped. An entry without that shape is taken whole, so a bare path may contain spaces or parentheses
+    ("my dir/a.py", "dir(1)/a.py"). A path that itself contains " (" cannot be written in the prose form (it
+    would be cut there); give it as a bare path.
+    """
+    m = PROSE_ENTRY.match(entry)
+    return m.group("path") if m else entry
+
+
+def scope_errors(task: Task, ho: Handoff, handoff_path: str) -> list[str]:
+    """One message per files_changed entry of `ho` that task.files_locked does not cover.
+
+    Each entry is first reduced to its path by entry_path ("path (description)" -> "path"). The handoff file itself
+    (`handoff_path`, repo-relative) and the register are exempt. A path that is not valid is reported as uncovered,
+    with the reason. Invalid locked paths are skipped (path_errors reports them).
+    """
+    locked = [p for p in task.files_locked if not path_errors([p])]
+    exempt = {normalise(handoff_path), *SCOPE_EXEMPT}
+    errors = []
+    for entry in ho.files_changed:
+        path = entry_path(entry)
+        try:
+            if normalise(path) in exempt or any(covers(lk, path) for lk in locked):
+                continue
+            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {path!r}")
+        except LockPathError as exc:
+            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {exc}")
+    return errors
+
+
 def lock_conflicts(reg: Register, task: Task) -> list[str]:
     """Overlaps with other open tasks. Invalid paths are skipped here; path_errors() reports them."""
 
@@ -229,9 +276,12 @@ def validate(reg: Register) -> list[str]:
             errors.append(f"{t.id}: status does not match history")
         for hp in t.handoffs:
             try:
-                Handoff.model_validate_json((ROOT / hp).read_text())  # ROOT / absolute path is that absolute path
+                ho = Handoff.model_validate_json((ROOT / hp).read_text())  # ROOT / absolute path is that absolute path
             except Exception as exc:  # report every invalid handoff, do not hide it
                 errors.append(f"{t.id}: invalid handoff {hp}: {exc}")
+                continue
+            if t.status in OPEN:  # COMPLETE and REJECTED tasks are historical: their scope is not re-checked
+                errors.extend(scope_errors(t, ho, hp))
         errors.extend(f"{t.id}: {e}" for e in path_errors(t.files_locked))
         if t.status in OPEN and (c := lock_conflicts(reg, t)):
             errors.append(f"{t.id}: lock conflict {c}")
@@ -298,6 +348,8 @@ def main() -> None:
         ho = Handoff.model_validate_json(src.read_text())
         if ho.task_id != t.id or ho.agent != t.agent:
             raise SystemExit("handoff task_id/agent does not match task")
+        if bad := scope_errors(t, ho, stored):
+            raise SystemExit("handoff rejected:\n" + "\n".join(bad))
         t.handoffs.append(stored)
         transition(reg, t, Status.REVIEW, t.agent, f"handoff {stored}")
     elif a.cmd == "list":

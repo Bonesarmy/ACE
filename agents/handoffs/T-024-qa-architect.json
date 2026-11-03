@@ -1,0 +1,37 @@
+{
+  "task_id": "T-024",
+  "agent": "qa-architect",
+  "inputs_and_dependencies": [
+    "T-024 register entry (3 acceptance criteria, the spec), the Test Lead brief. Depends on T-005 and T-007 (COMPLETE).",
+    "BEFORE COMMIT: f7a3a10. `git reset --hard f7a3a10` succeeded; git status --short was empty and git log --oneline -1 showed 'f7a3a10 T-024 and T-025: assigned by Test Lead' before any edit.",
+    "Read only: scripts/tasks.py, agents/contracts/models.py, agents/handoffs/T-030-qa-architect.json (key set), tests/regression/test_task_lock_paths.py (pattern for a throw-away checkout with its own tasks.py copy).",
+    "Handoffs are validated through the pydantic Handoff model (jsonschema is not installed); that path is unchanged."
+  ],
+  "files_changed": [
+    "scripts/tasks.py",
+    "tests/regression/test_handoff_scope.py",
+    "agents/handoffs/T-024-qa-architect.json",
+    "agents/tasks/register.json"
+  ],
+  "test_cases": [
+    "AC1 (handoff rejects uncovered files_changed entries, naming each; handoff file and register exempt). tests/regression/test_handoff_scope.py, pytestmark regression + defect(DEF-011). test_covered_or_exempt_files_are_accepted[9] (locked file, file under a locked dir, deep, the dir itself, another spelling, the handoff itself, the register, mixed, empty); test_an_uncovered_file_rejects_the_handoff[7] (outside, sibling-prefix tests/uix, parent dir, parent of a locked file, dotdot-escape, register.json.bak, another handoff file; each also asserts the register file is byte-identical and the status stays IN_PROGRESS); test_every_uncovered_entry_is_named; test_prose_entries_are_rejected_not_matched; test_a_task_without_locks_covers_nothing_but_the_exempt_files.",
+    "AC2 (validate checks open tasks only). test_validate_flags_an_open_task_whose_stored_handoff_is_out_of_scope; test_validate_checks_every_open_status[2] (IN_PROGRESS, REVIEW); test_validate_does_not_recheck_historical_tasks[2] (COMPLETE, REJECTED); test_validate_accepts_an_open_task_in_scope_with_exempt_files; test_validate_exempts_only_the_tasks_own_handoff. Live register: `tasks.py validate` in this worktree -> 'register valid (33 tasks)'.",
+    "AC3 (regression tests use a register copy, fail on c0cddcb, pass after; make quality passes). All 26 tests run in a checkout copy under tmp_path (own tasks.py copy, own register); `_cli` refuses to run anything but that copy. No time.sleep. Plain pytest result: 26 passed. Fail-before on c0cddcb: NOT EXECUTED by me (no scratch checkout of c0cddcb made); by reading, the 'rejects' and validate-flags tests cannot pass on the old tasks.py, which has no scope check. Reviewer to run it."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "NOT EXECUTED IN CI: no GitHub Actions run. Nothing here is target coverage; it is a framework regression test of tasks.py.",
+    "RAN: `pytest -q tests/regression/test_handoff_scope.py` from the worktree -> '26 passed in 5.90s' (first run before one wrong case was removed: 26 passed, 1 failed; the removed case 'scripts/tasks.py/x' is lexically below a locked file and is covered, same as overlaps(); the check cannot know whether a lock is a file). The gitignored worktree test-results and reports hold this partial run only.",
+    "RAN, the five recipe commands of make quality, one at a time, after the last edit: `ruff check .` -> 'All checks passed!'; `ruff format --check .` -> '100 files already formatted' (`ruff format` write mode was run once on the two changed files first); `mypy .` -> 'Success: no issues found in 69 source files'; `python scripts/review_tests.py` -> '0 finding(s)'; `python scripts/tasks.py validate` -> 'register valid (33 tasks)' on the live register, before this handoff was registered. `make quality` itself was not run (no .venv in the worktree).",
+    "NOT EXECUTED: -n 2, fail-before on c0cddcb, the full suite.",
+    "REFUSALS: none. Every command ran as a plain, separate command; nothing was refused.",
+    "Commit: made in the worktree, not pushed (the SHA is in the final report)."
+  ],
+  "risks_and_issues": [
+    "covers() is lexical like overlaps(): a locked path covers everything below it, even if the lock names a file.",
+    "Prose entries in files_changed (as in older handoffs such as T-030) are now rejected as uncovered for any task that is still open; handoffs of COMPLETE or REJECTED tasks are not re-checked. Future handoffs must list bare repo-relative paths.",
+    "A handoff must list its own path and agents/tasks/register.json only as exempt; any other file the register diff touches must be in files_locked."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Reviewer: in a scratch worktree at c0cddcb, copy in tests/regression/test_handoff_scope.py and confirm the reject/validate tests fail; at this commit run it plain and with -n 2; run `tasks.py validate` on the real register; diff scope against f7a3a10 (scripts/tasks.py, the new test, this handoff, the T-024 register hunk)."
+}

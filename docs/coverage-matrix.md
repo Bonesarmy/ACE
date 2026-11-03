@@ -1,6 +1,6 @@
 # Coverage Matrix (DEMO)
 > **DEMO SCOPE.** All results below are against the bundled local demo app (`demo_app/`), not a real target system. Demo coverage must not be reported as target coverage.
-> Regenerated 2026-10-28 from the local 3-browser run (208/208 passed) via `scripts/coverage_report.py`. Demo app only.
+> The per-requirement counts below are HISTORICAL: from the local 3-browser run of 2026-10-28 (208/208 passed), generated via `scripts/coverage_report.py`; not regenerated for the current head. Current CI (DEMO): run 41360585538 (head 553041f) and run 41646603559, 589 passed per browser. Demo app only.
 
 | ID | Description | Tests | Passed in latest run |
 |---|---|---|---|
@@ -55,11 +55,11 @@
 ## Browser matrix
 | Browser | Status |
 |---|---|
-| Chromium | Executed locally and in CI run 40630900820 — all passed (CI: 96/96) |
-| Firefox | Executed locally and in CI run 40630900820 — all passed (CI: 96/96) |
-| WebKit | Executed locally and in CI run 40630900820 — all passed (CI: 96/96) |
+| Chromium | CI run 41360585538 (head 553041f, DEMO): 589 passed, 0 failed. Run 41646603559 (DEMO): 589 passed. Historical: CI run 40630900820 (commit 4ccad92) 96 passed |
+| Firefox | CI run 41360585538 (head 553041f, DEMO): 589 passed, 0 failed. Run 41646603559 (DEMO): 589 passed. Historical: CI run 40630900820 (commit 4ccad92) 96 passed |
+| WebKit | CI run 41360585538 (head 553041f, DEMO): 589 passed, 0 failed. Run 41646603559 (DEMO): 589 passed. Historical: CI run 40630900820 (commit 4ccad92) 96 passed |
 | Browser-independent (API) | Run once per session — all passed |
-| Mobile emulation | iPhone 13, iPhone SE, Pixel 7, Galaxy S9+, iPad Mini profiles on all 3 engines | Emulation only — not real devices |
+| Mobile emulation | iPhone 13, iPhone SE, Pixel 7, Galaxy S9+, iPad Mini profiles on all 3 engines; emulation only, not real devices |
 
 ## Gaps (accepted residual risk)
 - No real target system (PRJ-01) — closes when BASE_URL/credentials for a real environment are supplied.
