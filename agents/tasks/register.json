@@ -2707,7 +2707,7 @@
         "No lock overlap with T-006; make quality passes"
       ],
       "priority": "P1",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "docs/ai-testing-kit.md",
         ".claude/agents/quality-reviewer.md",
@@ -2718,7 +2718,9 @@
         "tests/regression/test_handoff_evidence.py",
         "agents/handoffs/T-035-qa-architect.json"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-035-qa-architect.json"
+      ],
       "history": [
         {
           "at": "2026-11-03T14:35:26+00:00",
@@ -2731,6 +2733,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to qa-architect (Sonnet). Lock disjoint from T-006 (docs/release-assessment.md)."
+        },
+        {
+          "at": "2026-11-03T14:37:23+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:42:34+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-035-qa-architect.json"
         }
       ]
     },

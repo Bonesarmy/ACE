@@ -1,5 +1,75 @@
 {
   "$defs": {
+    "AIEvidence": {
+      "additionalProperties": false,
+      "description": "Evidence Template fields of docs/ai-testing-kit.md section 4 (Verification record).",
+      "properties": {
+        "prompt_used": {
+          "description": "kit prompt number (e.g. 'Prompt 25') or the prompt text; note changes",
+          "minLength": 1,
+          "title": "Prompt Used",
+          "type": "string"
+        },
+        "data_shared": {
+          "description": "what went into the prompt and that it was sanitised",
+          "minLength": 1,
+          "title": "Data Shared",
+          "type": "string"
+        },
+        "verification_steps": {
+          "description": "how the output was checked; name real files or commands",
+          "minLength": 1,
+          "title": "Verification Steps",
+          "type": "string"
+        },
+        "ai_output_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "summary of, or link to, the raw AI output",
+          "title": "Ai Output Summary"
+        },
+        "tester_changes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "what the human removed, corrected or added, and why",
+          "title": "Tester Changes"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "who else checked it, and when",
+          "title": "Reviewer"
+        }
+      },
+      "required": [
+        "prompt_used",
+        "data_shared",
+        "verification_steps"
+      ],
+      "title": "AIEvidence",
+      "type": "object"
+    },
     "Status": {
       "enum": [
         "BACKLOG",
@@ -76,6 +146,18 @@
     "next_action": {
       "title": "Next Action",
       "type": "string"
+    },
+    "ai_evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AIEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "optional AI-assisted work record (docs/ai-testing-kit.md section 4)"
     }
   },
   "required": [
