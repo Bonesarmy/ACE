@@ -162,6 +162,7 @@ def test_token_issued_for_valid_credentials(items_api: ItemsApi, settings: Setti
 
 
 @pytest.mark.req("REQ-API-02")
+@pytest.mark.risk("RSK-05")
 def test_page_beyond_last_returns_empty_list(items_api: ItemsApi) -> None:
     first = ItemPage.model_validate(items_api.list(page=1, page_size=100).json())
     beyond = ItemPage.model_validate(items_api.list(page=first.total // 100 + 2, page_size=100).json())

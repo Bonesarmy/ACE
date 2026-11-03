@@ -1879,7 +1879,7 @@
         "docs/defect-register.md logs the next free id after DEF-019 (expected DEF-020; if taken, use the next free id): the framework tests tests/security/test_signal_safety.py (10 tests) and tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist run nested pytest runs without --browser, so they implicitly need chromium; the firefox and webkit regression jobs installed only their own browser, so on those two browsers 11 tests failed each in CI run https://github.com/Bonesarmy/ACE/actions/runs/41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY) and the scrub checks behind the failing assertion never ran there (a test-environment defect, not an observed leak); found by the first CI run on a head with these tests, because the sandbox runs chromium only and the earlier user runs used code without them; Medium (framework, CI evidence); status and the fix commit come from T-033 (workflows install chromium too) and the CI run that closes it, cited by URL and per-browser counts only if T-033 is COMPLETE, otherwise status Open; the diagnosis is confirmed or corrected by T-033 AC1; the residual (implicit chromium dependency in the two test files) is stated. UPDATE (Test Lead, T-033 COMPLETE): status Fixed; fix commit 553041f (workflows install chromium plus the matrix browser in one command); closing run https://github.com/Bonesarmy/ACE/actions/runs/41360585538 (head 553041f, DEMO, BASE_URL empty): chromium, firefox and webkit each 589 passed and 0 failed, gate READY; diagnosis confirmed (T-033 AC1 reproduction with an empty browsers path gives the CI symptoms; AC4 shows the 11 tests passing once chromium is installed); only main.yml was run in CI, the identical scheduled-regression.yml change was not"
       ],
       "priority": "P3",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "docs/defect-register.md",
         "agents/README.md",
@@ -1891,7 +1891,9 @@
         "tests/api/test_items_api.py",
         "tests/responsive/test_responsive.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-025-defect-analyst.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T05:22:19+00:00",
@@ -1904,6 +1906,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to defect-analyst (Haiku, exact record edits). Dependencies T-005, T-007, T-033 COMPLETE. ENV AC updated with runs 41360585538 and 41646603559; DEF-019/DEF-020 facts per AC. Lock disjoint from T-024."
+        },
+        {
+          "at": "2026-11-03T13:54:15+00:00",
+          "status": "IN_PROGRESS",
+          "by": "defect-analyst",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T13:58:22+00:00",
+          "status": "REVIEW",
+          "by": "defect-analyst",
+          "note": "handoff agents/handoffs/T-025-defect-analyst.json"
         }
       ]
     },
