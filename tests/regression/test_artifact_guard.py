@@ -50,7 +50,15 @@ MARKER = '{"scrub_complete": true}'
 DECOYS = ("zzz/x.log", "zzz/pytestdebug1.log", "b", "x.log", "pytestdebug1.log", "c.log")
 # Symlink targets, also outside the workspace. outside/scrub-complete.json lets a symlinked test-results/ pass
 # the marker check, so the symlink is the only withhold reason.
-OUTSIDE = {"outside.log": "outside\n", "sub/deep.log": "deep\n", "plain.txt": "plain\n", "scrub-complete.json": MARKER}
+OUTSIDE = {
+    "outside.log": "outside\n",
+    "sub/deep.log": "deep\n",
+    "plain.txt": "plain\n",
+    "scrub-complete.json": MARKER,
+    # The directory the rm stub swaps in (T-032, F2): it holds a log of the same name as each one the guard lists.
+    "swap/x.log": "swap x\n",
+    "swap/pytestdebug1.log": "swap pytestdebug\n",
+}
 # A healthy workspace: valid marker, results.json, a junit file and a report.
 HEALTHY = {
     "test-results/scrub-complete.json": MARKER,
@@ -65,6 +73,16 @@ NOT_JSON = f'{MARKER_PATH} is not JSON with "scrub_complete": true'
 ADD_LOGS_REFUSAL = "log file not deleted (absolute or with a .. component): "
 # In a stub body or an expected reason this is replaced by Sandbox.base (the directory that holds the decoys).
 BASE = "@BASE@"
+# T-032 (F4): the bytes the guard must show as one space each (every byte 0x01-0x1F and 0x7F; LF is the line end of
+# the files read below, so a LF in them is only ever the end of a line) and a name holding four of them in a row.
+CONTROL_BYTES = re.compile(rb"[\x01-\x09\x0b-\x1f\x7f]")
+CTL = "\x1b\t\x7f\x01"  # ESC, TAB, DEL, 0x01
+CTL_SHOWN = " " * 4
+RAW_NAME = "secretname"  # ASCII part of a name that must not appear at all while tr fails
+DISPLAY_UNAVAILABLE = "(display unavailable)"
+IGNORED_DIRS = (".venv/", ".git/")  # the guard prunes these: a pytestdebug*.log in them is neither listed nor deleted
+# T-032 (F2): written by the rm stub on its first call; proof that the swap happened.
+RM_SWAPPED = "io/rm-swapped"
 # The stub .venv/bin/python creates this file in its cwd (the workspace) before it exits: proof that the guard ran it.
 VENV_PROOF = "venv-python-ran"
 
@@ -153,6 +171,7 @@ class Step:
     line: int  # 1-based line of the step's "- "
     keys: dict[str, str]  # step-level keys with their inline value (a block value reads "|" or ">")
     path: str | None  # the inline value of with.path, if any
+    flow: bool = False  # the item is written in flow style (`- {...}`): its keys are not read, so it fails closed
 
 
 def _meaningful(line: str) -> bool:
@@ -186,7 +205,8 @@ def _parse_step(block: list[str], line_no: int) -> Step:
             found = KEY_LINE.match(line.strip())
             if indent == with_indent and found and found.group(1) == "path":
                 path = _inline(found.group(2))
-    return Step(keys.get("name") or keys.get("uses") or f"at line {line_no}", line_no, keys, path)
+    flow = block[0].lstrip().startswith("- {")
+    return Step(keys.get("name") or keys.get("uses") or f"at line {line_no}", line_no, keys, path, flow)
 
 
 def _parse_steps(text: str) -> list[Step]:
@@ -219,11 +239,17 @@ def _parse_steps(text: str) -> list[Step]:
 def _wiring_problems(text: str, source: str) -> list[str]:
     """What is wrong with the guard step and the upload steps of one workflow; each message names the file and step."""
     steps = _parse_steps(text)
+    # Fail closed: a flow-style item (`- {name: x, uses: actions/upload-artifact@v4}`) is not read by _parse_step, so an
+    # ungated upload written that way would be invisible below.
+    problems: list[str] = [
+        f"{source}: line {s.line}: flow-style steps (`- {{...}}`) are not supported by this check; use block style"
+        for s in steps
+        if s.flow
+    ]
     guards = [s for s in steps if s.keys.get("name") == STEP_NAME]
     if len(guards) != 1:
-        return [f"{source}: expected exactly one step named {STEP_NAME!r}, found {len(guards)}"]
+        return [*problems, f"{source}: expected exactly one step named {STEP_NAME!r}, found {len(guards)}"]
     guard = guards[0]
-    problems: list[str] = []
     for key, want in GUARD_KEYS.items():
         got = guard.keys.get(key)
         if got != want:
@@ -282,6 +308,9 @@ class Case:
     marker: str | None = None  # content of test-results/scrub-complete.json instead of the valid marker
     venv_python: str | None = None  # last lines of a stub .venv/bin/python (it first creates VENV_PROOF in its cwd)
     find_stub: str | None = None  # body of a stub `find` that is first on PATH for this run (BASE is replaced)
+    stubs: tuple[
+        tuple[str, str], ...
+    ] = ()  # (command, body) of more stubs, first on PATH like find_stub (BASE replaced)
 
 
 def _write(path: Path, content: str) -> None:
@@ -327,6 +356,8 @@ def _build(box: Sandbox, case: Case, bash: str) -> None:
         _write_stub(box.ws / ".venv/bin/python", bash, f": > {VENV_PROOF}\n{case.venv_python}")
     if case.find_stub is not None:
         _write_stub(box.stubs / "find", bash, case.find_stub.replace(BASE, str(box.base)))
+    for command, body in case.stubs:
+        _write_stub(box.stubs / command, bash, body.replace(BASE, str(box.base)))
     for rel in case.remove:
         victim = box.ws / rel
         if victim.is_dir() and not victim.is_symlink():
@@ -403,7 +434,38 @@ def _assert_scrubbed(ws: Path, case: Case) -> None:
     if results.exists():
         assert sorted(os.listdir(results)) in ([], ["results.json"]), "test-results/ was not scrubbed"
     planted = [*case.files, *(path for path, _ in case.links)]
+    # Not checked here: logs in .venv or .git (the guard must leave them alone; the test checks that), and a log behind
+    # a directory that the rm stub turned into a link (what is visible there is the outside file, checked by sha256).
+    planted = [rel for rel in planted if not rel.startswith(IGNORED_DIRS) and not (ws / rel).parent.is_symlink()]
     assert [rel for rel in planted if os.path.lexists(ws / rel)] == [], "planted logs or links were not deleted"
+
+
+def _assert_stub_effects(
+    case: Case, box: Sandbox, stdout: bytes, summary: bytes, gh_output: bytes, reason: str
+) -> None:
+    """T-032: what a withheld run must show for the stubs and ignored directories of a case (else nothing)."""
+    stubbed = dict(case.stubs)
+    if "tr" in stubbed:  # F4: tr fails, so the display sites show the fixed text and never a name
+        assert reason == DISPLAY_UNAVAILABLE
+        out_lines, sum_lines = _lines(stdout), _lines(summary)
+        assert f"artifact guard: deleted:{DISPLAY_UNAVAILABLE}" in out_lines
+        assert f"Deleted before any upload:{DISPLAY_UNAVAILABLE}" in sum_lines
+        for label, data in (("stdout", stdout), ("summary", summary), ("GITHUB_OUTPUT", gh_output)):
+            assert RAW_NAME.encode() not in data, f"{label} shows a raw name although tr failed: {data!r}"
+    if "rm" in stubbed:  # F2: the swap happened, and the outside logs are untouched
+        assert (box.base / RM_SWAPPED).is_file(), "the rm stub never swapped the directory for a link"
+        for rel, content in OUTSIDE.items():
+            if rel.startswith("swap/"):
+                assert (box.outside / rel).read_text(encoding="utf-8") == content, f"outside/{rel} changed"
+        for rel in case.files:  # the log in the directory the guard listed (now renamed) is the one that was deleted
+            parent = Path(rel).parent
+            moved = box.ws / parent.with_name(f"{parent.name}.orig") / Path(rel).name
+            assert not os.path.lexists(moved), f"{rel}: the listed log was not deleted inside its own directory"
+    for rel in (
+        r for r in case.files if r.startswith(IGNORED_DIRS)
+    ):  # F2: .venv and .git are neither listed nor deleted
+        assert (box.ws / rel).is_file(), f"{rel} was deleted"
+        assert rel not in reason, f"{rel} was listed"
 
 
 class Host(NamedTuple):
@@ -472,6 +534,24 @@ ADD_LOGS_STUB = rf"""for arg in "$@"; do
   fi
 done
 exit 0"""
+
+# T-032 (F2): a stub `rm`. On its first call it replaces the workspace directory @DIR@ (where the guard just listed a
+# log) with a symlink to BASE/outside/swap, which holds a log of the same name, and only then runs the real rm with the
+# arguments it was given. The directory is renamed to @DIR@.orig, so the swap is one fixed sequence (no race, no sleep).
+# A guard that deletes by path (rm -f -- @DIR@/x.log) follows the new link and deletes the outside file; a guard that
+# deletes inside the directory it listed (find -execdir rm -f -- ./x.log) deletes the original. The flag file is
+# written only after the link exists. `real` is the first rm on PATH without the stub directory (the first entry).
+RM_SWAP_STUB = "\n".join(
+    [
+        'real=$(PATH="${PATH#*:}" command -v rm)',
+        f'flag="{BASE}/{RM_SWAPPED}"',
+        'if [ ! -e "$flag" ]; then',
+        f'  mv -- "{BASE}/ws/@DIR@" "{BASE}/ws/@DIR@.orig" \\',
+        f'    && ln -s "{BASE}/outside/swap" "{BASE}/ws/@DIR@" && : > "$flag"',
+        "fi",
+        'exec "$real" "$@"',
+    ]
+)
 
 CASES = (
     Case("valid-marker-no-logs-no-links", ok=True),
@@ -592,6 +672,70 @@ CASES = (
         find_stub=ADD_LOGS_STUB,
         reason=(f"{ADD_LOGS_REFUSAL}{BASE}/x.log", f"{ADD_LOGS_REFUSAL}../c.log"),
     ),
+    # T-032 (F4 pin): ESC, TAB, DEL and 0x01 in names. Each byte is shown as exactly one space: four in a row give
+    # four spaces (a squeezed or deleted byte would give fewer), and none reaches stdout, the summary or GITHUB_OUTPUT.
+    Case(
+        "ctl-bytes-log-in-test-results",
+        files=(f"test-results/a{CTL}z.log",),
+        reason=(LOGS + f"test-results/a{CTL_SHOWN}z.log",),
+    ),
+    Case(
+        "ctl-bytes-log-in-reports",
+        files=("reports/a\x1bb\tc\x7fd\x01e.log",),
+        reason=(LOGS + "reports/a b c d e.log",),
+    ),
+    Case(
+        "ctl-bytes-pytestdebug-in-workspace",
+        files=(f"pytestdebug{CTL}z.log",),
+        reason=(LOGS + f"pytestdebug{CTL_SHOWN}z.log",),
+    ),
+    Case(
+        "ctl-bytes-symlink",
+        links=((f"test-results/a{CTL}z", "outside"),),
+        reason=(LINKS.format("test-results") + f"test-results/a{CTL_SHOWN}z",),
+    ),
+    # Bytes >= 0x80 are left alone: the e-acute stays one character (and the diaeresis in the second name too).
+    Case(
+        "ctl-bytes-and-non-ascii-name",
+        files=("test-results/café\x1bz.log", "test-results/naïve.log"),
+        reason=(LOGS, "test-results/café z.log", "test-results/naïve.log"),  # find lists them in any order
+    ),
+    # tr fails: the display sites show a fixed text and never the raw name; the real files are still removed.
+    Case(
+        "ctl-bytes-tr-fails-shows-display-unavailable",
+        files=(f"test-results/{RAW_NAME}{CTL}.log",),
+        reason=(DISPLAY_UNAVAILABLE,),
+        stubs=(("tr", "exit 1"),),
+    ),
+    # T-032 (F2 pin): the listed directory is swapped for a link to an outside directory just before the first rm.
+    Case(
+        "rm-stub-swaps-test-results-subdir-for-a-link",
+        files=("test-results/sub/x.log",),
+        reason=(LOGS + "test-results/sub/x.log",),
+        stubs=(("rm", RM_SWAP_STUB.replace("@DIR@", "test-results/sub")),),
+    ),
+    Case(
+        "rm-stub-swaps-workspace-dir-for-a-link",
+        files=("wsdir/pytestdebug1.log",),
+        reason=(LOGS + "wsdir/pytestdebug1.log",),
+        stubs=(("rm", RM_SWAP_STUB.replace("@DIR@", "wsdir")),),
+    ),
+    # T-032 (F2 pin): .venv and .git are pruned: a pytestdebug*.log in them is not listed and not deleted.
+    Case(
+        "pytestdebug-in-venv-and-git-is-left-alone",
+        files=(
+            ".venv/pytestdebug1.log",
+            ".git/pytestdebug1.log",
+            ".venv/lib/pytestdebug2.log",
+            "test-results/debug.log",
+        ),
+        reason=(LOGS + "test-results/debug.log",),
+    ),
+    Case(
+        "pytestdebug-in-venv-and-git-does-not-withhold",
+        ok=True,
+        files=(".venv/pytestdebug1.log", ".git/pytestdebug1.log"),
+    ),
 )
 
 
@@ -619,7 +763,8 @@ def test_guard_case(case: Case, workflow: str, bash_path: str, tmp_path: Path) -
     ws_before = _snapshot(box.ws)
     assert set(DECOYS) <= set(decoys_before), "the decoy snapshot is incomplete"
 
-    proc = _run_guard(bash_path, _guard_script(workflow), box, tmp_path, box.stubs if case.find_stub else None)
+    stub_dir = box.stubs if case.find_stub is not None or case.stubs else None
+    proc = _run_guard(bash_path, _guard_script(workflow), box, tmp_path, stub_dir)
     gh_output, summary = box.gh_output.read_bytes(), box.summary.read_bytes()
     out_lines, gh_lines, sum_lines = _lines(proc.stdout), _lines(gh_output), _lines(summary)
 
@@ -639,6 +784,9 @@ def test_guard_case(case: Case, workflow: str, bash_path: str, tmp_path: Path) -
         ("GITHUB_OUTPUT", gh_output),
     ):
         assert b"\r" not in data, f"{label} holds a CR: {data!r}"
+    # T-032 (F4): no byte 0x01-0x1F or 0x7F (LF excepted: it ends the lines) on stdout, in the summary or GITHUB_OUTPUT.
+    for label, data in (("stdout", proc.stdout), ("summary", summary), ("GITHUB_OUTPUT", gh_output)):
+        assert CONTROL_BYTES.search(data) is None, f"{label} holds a control byte: {data!r}"
     assert [line for line in out_lines + sum_lines + gh_lines if line.startswith("ZZINJECT")] == []
     # Exactly one artifacts_ok line and at most one reason= line.
     verdict = [line for line in gh_lines if line.startswith("artifacts_ok")]
@@ -665,6 +813,7 @@ def test_guard_case(case: Case, workflow: str, bash_path: str, tmp_path: Path) -
         assert f"Reason: {reason}" in sum_lines
         assert all(line.startswith(("::warning::", "::error::", "artifact guard: ")) for line in out_lines)
         _assert_scrubbed(box.ws, case)
+        _assert_stub_effects(case, box, proc.stdout, summary, gh_output, reason)
 
 
 @pytest.mark.parametrize("where", ["parent-of-tmp-path", "symlink-out-of-tmp-path", "tmp-path-itself"])
@@ -830,6 +979,9 @@ WF_UPLOAD_RESULTS = (
 GOOD_WORKFLOW = WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS
 ALL_NAME, RESULTS_NAME = "Upload reports and evidence", "Upload results.json only (artifacts withheld)"
 ALL_IF = "        if: always() && steps.guard.outputs.artifacts_ok == 'true'\n"
+RESULTS_IF = "        if: always() && steps.guard.outputs.artifacts_ok != 'true'\n"
+# T-032 (F1): the real shape of the results-only gate (main.yml): the withheld test plus a hashFiles term.
+HASH_TERM = " && hashFiles('test-results/results.json') != ''"
 UPLOAD_V4 = "uses: actions/upload-artifact@v4"
 SHA_PIN = "0123456789abcdef0123456789abcdef01234567"  # 40 hex digits; the check reads text, nothing is fetched
 # Spellings of an upload's uses: value that the check must still treat as an upload (each replaces one uses: line).
@@ -848,6 +1000,17 @@ def _workflow_with_released_upload(uses: str, condition: str = ALL_IF) -> str:
     return WF_HEAD + WF_GUARD + released + WF_UPLOAD_RESULTS
 
 
+def _workflow_with_results_gate(suffix: str) -> str:
+    """The synthetic workflow whose results-only upload has the real-shaped gate (hashFiles term) followed by suffix."""
+    gate = RESULTS_IF.removesuffix("\n") + HASH_TERM + suffix + "\n"
+    assert RESULTS_IF in WF_UPLOAD_RESULTS, "the replace below must hit"
+    return WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS.replace(RESULTS_IF, gate)
+
+
+# T-032 (F3): a list item in flow style, placed in a steps: list right after WF_HEAD.
+FLOW_STEP = "      - {name: Sneak, uses: actions/upload-artifact@v4}\n"
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_guard_wiring_in_workflow(workflow: str) -> None:
     problems = _wiring_problems(_workflow_text(workflow), f".github/workflows/{workflow}")
@@ -857,6 +1020,25 @@ def test_guard_wiring_in_workflow(workflow: str) -> None:
 def test_wiring_check_accepts_a_correct_synthetic_workflow() -> None:
     problems = _wiring_problems(GOOD_WORKFLOW, "synthetic.yml")
     assert problems == [], "the baseline of the mutants below must itself be clean"
+
+
+def test_wiring_check_accepts_the_real_shaped_results_only_gate() -> None:
+    """Positive control of the hashFiles case below: the same gate without the || always() suffix is clean."""
+    problems = _wiring_problems(_workflow_with_results_gate(""), "synthetic.yml")
+    assert problems == [], "\n".join(problems)
+
+
+def test_wiring_check_fails_closed_on_a_flow_style_step() -> None:
+    """A `- {...}` item is not read by the parser, so it must be reported (file and line) instead of skipped."""
+    text = WF_HEAD + FLOW_STEP + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS
+    line = WF_HEAD.count("\n") + 1
+    problems = _wiring_problems(text, "synthetic.yml")
+    assert len(problems) == 1, "\n".join(problems)
+    assert f"synthetic.yml: line {line}: flow-style steps" in problems[0]
+    assert "not supported" in problems[0]
+    # It is also reported when the guard step is missing (the early return), and block style is untouched.
+    assert any("flow-style steps" in p for p in _wiring_problems(WF_HEAD + FLOW_STEP, "synthetic.yml"))
+    assert _wiring_problems(WF_HEAD + WF_GUARD + WF_UPLOAD_ALL + WF_UPLOAD_RESULTS, "synthetic.yml") == []
 
 
 @pytest.mark.parametrize(
@@ -948,6 +1130,12 @@ def test_wiring_check_accepts_a_correct_synthetic_workflow() -> None:
             RESULTS_NAME,
             "not gated on steps.guard.outputs.artifacts_ok",
             id="results-only-gate-with-or-always",
+        ),
+        pytest.param(
+            _workflow_with_results_gate(" || always()"),
+            RESULTS_NAME,
+            "not gated on steps.guard.outputs.artifacts_ok",
+            id="results-only-real-gate-with-hashfiles-and-or-always",
         ),
         pytest.param(
             _workflow_with_released_upload(SPELLINGS["single-quoted"], condition=""),
