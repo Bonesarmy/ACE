@@ -1824,12 +1824,14 @@
         "regression tests (defect('DEF-011')) use a register copy, fail on c0cddcb and pass after the fix; make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_handoff_scope.py"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-024-qa-architect.json"
+      ],
       "history": [
         {
           "at": "2026-10-30T05:22:19+00:00",
@@ -1842,6 +1844,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to qa-architect (Sonnet). Dependencies T-005 and T-007 COMPLETE. Lock scripts/tasks.py and tests/regression/test_handoff_scope.py, disjoint from T-025."
+        },
+        {
+          "at": "2026-11-03T13:54:17+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T13:56:06+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-024-qa-architect.json"
         }
       ]
     },

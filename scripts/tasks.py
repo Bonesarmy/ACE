@@ -176,6 +176,34 @@ def overlaps(a: str, b: str) -> bool:
     return pa[:n] == pb[:n]
 
 
+SCOPE_EXEMPT = ("agents/tasks/register.json",)  # written by tasks.py itself, never locked
+
+
+def covers(locked: str, changed: str) -> bool:
+    """True when `locked` is `changed` or a directory containing it (unlike overlaps, not symmetric)."""
+    pl, pc = PurePosixPath(normalise(locked)).parts, PurePosixPath(normalise(changed)).parts
+    return pc[: len(pl)] == pl
+
+
+def scope_errors(task: Task, ho: Handoff, handoff_path: str) -> list[str]:
+    """One message per files_changed entry of `ho` that task.files_locked does not cover.
+
+    The handoff file itself (`handoff_path`, repo-relative) and the register are exempt. An entry that is not a
+    valid path is reported as uncovered, with the reason. Invalid locked paths are skipped (path_errors reports them).
+    """
+    locked = [p for p in task.files_locked if not path_errors([p])]
+    exempt = {normalise(handoff_path), *SCOPE_EXEMPT}
+    errors = []
+    for entry in ho.files_changed:
+        try:
+            if normalise(entry) in exempt or any(covers(lk, entry) for lk in locked):
+                continue
+            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {entry!r}")
+        except LockPathError as exc:
+            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {exc}")
+    return errors
+
+
 def lock_conflicts(reg: Register, task: Task) -> list[str]:
     """Overlaps with other open tasks. Invalid paths are skipped here; path_errors() reports them."""
 
@@ -229,9 +257,12 @@ def validate(reg: Register) -> list[str]:
             errors.append(f"{t.id}: status does not match history")
         for hp in t.handoffs:
             try:
-                Handoff.model_validate_json((ROOT / hp).read_text())  # ROOT / absolute path is that absolute path
+                ho = Handoff.model_validate_json((ROOT / hp).read_text())  # ROOT / absolute path is that absolute path
             except Exception as exc:  # report every invalid handoff, do not hide it
                 errors.append(f"{t.id}: invalid handoff {hp}: {exc}")
+                continue
+            if t.status in OPEN:  # COMPLETE and REJECTED tasks are historical: their scope is not re-checked
+                errors.extend(scope_errors(t, ho, hp))
         errors.extend(f"{t.id}: {e}" for e in path_errors(t.files_locked))
         if t.status in OPEN and (c := lock_conflicts(reg, t)):
             errors.append(f"{t.id}: lock conflict {c}")
@@ -298,6 +329,8 @@ def main() -> None:
         ho = Handoff.model_validate_json(src.read_text())
         if ho.task_id != t.id or ho.agent != t.agent:
             raise SystemExit("handoff task_id/agent does not match task")
+        if bad := scope_errors(t, ho, stored):
+            raise SystemExit("handoff rejected:\n" + "\n".join(bad))
         t.handoffs.append(stored)
         transition(reg, t, Status.REVIEW, t.agent, f"handoff {stored}")
     elif a.cmd == "list":
