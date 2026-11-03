@@ -1825,7 +1825,7 @@
         "REWORK AC: a files_changed entry written as 'path (description)' is read by its leading path token (the trailing ' (...)' description is stripped; the rule is stated in the error text or a comment), so existing prose handoffs stay readable; the live register validates with T-025's handoff (0c0ed5d) merged; tests cover the prose form, a bare path, an uncovered path and a path with spaces or parentheses in the description; the fixtures of test_validate_gives_the_same_result_from_any_cwd and test_handoff_from_subdirectory_is_stored_repo_relative in tests/regression/test_task_lock_paths.py are fixed so their files_changed lies inside files_locked, with no weakening of what they assert; the whole tests/regression directory passes (plain and -n 2) before handoff, counts taken from the run"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_handoff_scope.py",
@@ -1871,6 +1871,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-024-qa-architect-r2.json"
+        },
+        {
+          "at": "2026-11-03T14:08:24+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 39f9d0f on the independent review (APPROVE-READY): rule documented in entry_path and pinned by tests; exemptions intact; only open tasks scope-checked; F1 fixed by adding x to the two fixtures' files_locked with no assertion changed; whole tests/regression 483 passed plain and -n 2; validate and make quality pass. N1 and N2 go to T-034 as guidance; N3 accepted (strict, fail-safe)."
+        },
+        {
+          "at": "2026-11-03T14:08:24+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; locks released."
         }
       ]
     },
@@ -2572,7 +2584,8 @@
       "acceptance_criteria": [
         "README.md:124-128: the heading 'Latest real result (demo, 2026-10-28)' no longer sits over the current-CI lines for runs 41360585538 and 41646603559 (retitle it or date each line); no figure, run ID or commit changes",
         "README.md:125 and docs/execution-report.md:66: 'as recorded at commit 4ccad92' becomes 'recorded in the report section for 4ccad92' (the link is inferred from the section header); nothing else changes",
-        "agents/README.md: the register snapshot no longer says T-025 is IN_PROGRESS (T-025 is COMPLETE) and matches tasks.py list; git diff shows only these wording edits; make quality passes"
+        "agents/README.md: the register snapshot no longer says T-025 is IN_PROGRESS (T-025 is COMPLETE) and matches tasks.py list; git diff shows only these wording edits; make quality passes",
+        "agents/README.md handoff guidance (T-024 review N1, N2): a files_changed entry is one path, optionally followed by ' (description)'; the scope check reads the text before the first ' (' when the entry ends with ')', so comma-joined path lists and 'path: prose' entries are not accepted for open tasks; a description can hide another path (e.g. 'a.py (also changed: b.py)' is checked as a.py only), so list every changed file as its own entry; only open tasks are checked, COMPLETE and REJECTED handoffs are historical"
       ],
       "priority": "P3",
       "status": "BACKLOG",
