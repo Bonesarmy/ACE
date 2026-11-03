@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import posixpath
+import re
 import subprocess
 import sys
 import unicodedata
@@ -185,20 +186,38 @@ def covers(locked: str, changed: str) -> bool:
     return pc[: len(pl)] == pl
 
 
+PROSE_ENTRY = re.compile(r"^(?P<path>.+?) \(.*\)$", re.DOTALL)
+
+
+def entry_path(entry: str) -> str:
+    """The path of a files_changed entry: its leading path token.
+
+    Existing handoffs write "path (description)". The path is everything before the FIRST " (" (a space then an
+    opening parenthesis), provided the entry ends with ")"; that trailing " (...)" is the description and is
+    dropped. An entry without that shape is taken whole, so a bare path may contain spaces or parentheses
+    ("my dir/a.py", "dir(1)/a.py"). A path that itself contains " (" cannot be written in the prose form (it
+    would be cut there); give it as a bare path.
+    """
+    m = PROSE_ENTRY.match(entry)
+    return m.group("path") if m else entry
+
+
 def scope_errors(task: Task, ho: Handoff, handoff_path: str) -> list[str]:
     """One message per files_changed entry of `ho` that task.files_locked does not cover.
 
-    The handoff file itself (`handoff_path`, repo-relative) and the register are exempt. An entry that is not a
-    valid path is reported as uncovered, with the reason. Invalid locked paths are skipped (path_errors reports them).
+    Each entry is first reduced to its path by entry_path ("path (description)" -> "path"). The handoff file itself
+    (`handoff_path`, repo-relative) and the register are exempt. A path that is not valid is reported as uncovered,
+    with the reason. Invalid locked paths are skipped (path_errors reports them).
     """
     locked = [p for p in task.files_locked if not path_errors([p])]
     exempt = {normalise(handoff_path), *SCOPE_EXEMPT}
     errors = []
     for entry in ho.files_changed:
+        path = entry_path(entry)
         try:
-            if normalise(entry) in exempt or any(covers(lk, entry) for lk in locked):
+            if normalise(path) in exempt or any(covers(lk, path) for lk in locked):
                 continue
-            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {entry!r}")
+            errors.append(f"{task.id}: files_changed entry not covered by files_locked: {path!r}")
         except LockPathError as exc:
             errors.append(f"{task.id}: files_changed entry not covered by files_locked: {exc}")
     return errors

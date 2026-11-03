@@ -175,11 +175,85 @@ def test_every_uncovered_entry_is_named(checkout: Path) -> None:
     assert "tests/ui/ok.py" not in out
 
 
-def test_prose_entries_are_rejected_not_matched(checkout: Path) -> None:
-    rel = _write_handoff(checkout, "T-900", ["scripts/tasks.py (changed the handoff command)"])
+# --- REWORK: "path (description)" entries are read by their leading path token ---
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "scripts/tasks.py (changed the handoff command)",  # prose form, covered file
+        "tests/ui/a.py (new test; see DEF-011 (round 2))",  # nested parentheses in the description
+        "scripts/tasks.py (a) (b)",  # the path ends at the FIRST ' ('
+        "tests/ui (whole directory)",  # covered directory
+        HANDOFF + " (this file)",  # exempt file in prose form
+        "agents/tasks/register.json (status only)",
+        "scripts/tasks.py",  # bare path
+    ],
+    ids=["prose", "nested-parens", "first-paren", "dir", "handoff-itself", "register", "bare"],
+)
+def test_prose_form_entry_is_accepted_when_covered(checkout: Path, entry: str) -> None:
+    rel = _write_handoff(checkout, "T-900", [entry])
+    res = _cli(checkout, "handoff", "T-900", rel)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _status(checkout, "T-900") == "REVIEW"
+
+
+def test_prose_form_entry_is_rejected_when_uncovered_naming_the_path(checkout: Path) -> None:
+    before = (checkout / "agents/tasks/register.json").read_text()
+    rel = _write_handoff(checkout, "T-900", ["README.md (typo fix)"])
+    res = _cli(checkout, "handoff", "T-900", rel)
+    out = res.stdout + res.stderr
+    assert res.returncode != 0
+    assert "not covered by files_locked" in out
+    assert "'README.md'" in out, "the error names the path token"
+    assert (checkout / "agents/tasks/register.json").read_text() == before
+    assert _status(checkout, "T-900") == "IN_PROGRESS"
+
+
+def test_a_covered_description_does_not_cover_an_uncovered_path(checkout: Path) -> None:
+    """The description is never read as a path: naming a locked file in it does not cover the real path."""
+    rel = _write_handoff(checkout, "T-900", ["README.md (scripts/tasks.py)"])
     res = _cli(checkout, "handoff", "T-900", rel)
     assert res.returncode != 0
-    assert "scripts/tasks.py (changed the handoff command)" in res.stdout + res.stderr
+    assert "'README.md'" in res.stdout + res.stderr
+
+
+@pytest.mark.parametrize(
+    ("locked", "entry", "ok"),
+    [
+        ("docs/my dir", "docs/my dir/a.py", True),  # bare path with a space
+        ("docs/my dir", "docs/my dir/a.py (edited)", True),  # path with a space, prose form
+        ("docs/my dir", "docs/other dir/a.py (edited)", False),
+        ("docs/dir(1)", "docs/dir(1)/a.py", True),  # parentheses without a space before them
+        ("docs/dir(1)", "docs/dir(1)/a.py (edited)", True),
+        ("docs/dir(1)", "docs/dir(2)/a.py", False),
+        ("docs/a", "docs/a (1)/b.py", False),  # ' (' ends the path token: this is read as 'docs/a'
+    ],
+    ids=[
+        "space-bare",
+        "space-prose",
+        "space-uncovered",
+        "parens-bare",
+        "parens-prose",
+        "parens-uncovered",
+        "space-paren-cut",
+    ],
+)
+def test_paths_with_spaces_or_parentheses(checkout: Path, locked: str, entry: str, ok: bool) -> None:
+    """Rule: the path is everything before the first ' (' when the entry ends with ')'; else the whole entry."""
+    _write_register(checkout, [_task("T-900", "IN_PROGRESS", [locked])])
+    rel = _write_handoff(checkout, "T-900", [entry])
+    res = _cli(checkout, "handoff", "T-900", rel)
+    assert (res.returncode == 0) is ok, res.stdout + res.stderr
+    if ok:
+        assert _status(checkout, "T-900") == "REVIEW"
+
+
+def test_validate_accepts_a_prose_form_handoff_of_an_open_task(checkout: Path) -> None:
+    rel = _write_handoff(checkout, "T-900", ["scripts/tasks.py (the scope check)", "tests/ui/a.py (tests)"])
+    _write_register(checkout, [_task("T-900", "REVIEW", LOCKED, [rel])])
+    res = _cli(checkout, "validate")
+    assert res.returncode == 0, res.stdout + res.stderr
 
 
 def test_a_task_without_locks_covers_nothing_but_the_exempt_files(checkout: Path) -> None:

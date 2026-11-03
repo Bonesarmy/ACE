@@ -1825,14 +1825,15 @@
         "REWORK AC: a files_changed entry written as 'path (description)' is read by its leading path token (the trailing ' (...)' description is stripped; the rule is stated in the error text or a comment), so existing prose handoffs stay readable; the live register validates with T-025's handoff (0c0ed5d) merged; tests cover the prose form, a bare path, an uncovered path and a path with spaces or parentheses in the description; the fixtures of test_validate_gives_the_same_result_from_any_cwd and test_handoff_from_subdirectory_is_stored_repo_relative in tests/regression/test_task_lock_paths.py are fixed so their files_changed lies inside files_locked, with no weakening of what they assert; the whole tests/regression directory passes (plain and -n 2) before handoff, counts taken from the run"
       ],
       "priority": "P2",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "files_locked": [
         "scripts/tasks.py",
         "tests/regression/test_handoff_scope.py",
         "tests/regression/test_task_lock_paths.py"
       ],
       "handoffs": [
-        "agents/handoffs/T-024-qa-architect.json"
+        "agents/handoffs/T-024-qa-architect.json",
+        "agents/handoffs/T-024-qa-architect-r2.json"
       ],
       "history": [
         {
@@ -1864,6 +1865,12 @@
           "status": "IN_PROGRESS",
           "by": "test-lead",
           "note": "Request changes: F1 two old tests in test_task_lock_paths.py fail at bb0303f; F2 validate fails on 'path (description)' entries; see the REWORK AC"
+        },
+        {
+          "at": "2026-11-03T14:04:42+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-024-qa-architect-r2.json"
         }
       ]
     },

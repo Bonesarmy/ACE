@@ -589,7 +589,7 @@ def test_validate_gives_the_same_result_from_any_cwd(register: Path, tmp_path: P
     root = register.parents[2]
     _write_handoff(root)
     with_handoff = {
-        **_task("T-900", "IN_PROGRESS", ["tests/ui"]),
+        **_task("T-900", "IN_PROGRESS", ["tests/ui", "x"]),
         "handoffs": ["agents/handoffs/T-900-qa-architect.json"],
     }
     register.write_text(json.dumps({"tasks": [with_handoff, _task("T-901", "ASSIGNED", ["README.md"])]}))
@@ -627,7 +627,7 @@ def test_new_from_any_cwd_writes_only_the_root_register(register: Path, tmp_path
 def test_handoff_from_subdirectory_is_stored_repo_relative(register: Path) -> None:
     root = register.parents[2]
     _write_handoff(root)
-    register.write_text(json.dumps({"tasks": [_task("T-900", "IN_PROGRESS", ["tests/ok.py"])]}))
+    register.write_text(json.dumps({"tasks": [_task("T-900", "IN_PROGRESS", ["tests/ok.py", "x"])]}))
     proc = _cli(root, "handoff", "T-900", "../agents/handoffs/T-900-qa-architect.json", cwd=root / "scripts")
     assert proc.returncode == 0, proc.stderr
     (task,) = json.loads(register.read_text())["tasks"]
