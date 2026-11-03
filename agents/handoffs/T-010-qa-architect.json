@@ -1,0 +1,62 @@
+{
+  "task_id": "T-010",
+  "agent": "qa-architect",
+  "inputs_and_dependencies": [
+    "T-010 register entry and Test Lead delegation brief (via orchestrator)",
+    "agents/handoffs/T-008-qa-architect.json (T-008 COMPLETE; review finding N5)",
+    "docs/defect-register.md DEF-011 row",
+    "Baseline ('before') code: scripts/tasks.py at 33d6adb (identical to b90a53f). The worktree branch worktree-agent-af663971e02a1d91f was created at b269095 and was fast-forwarded to b90a53f before any change."
+  ],
+  "files_changed": [
+    "scripts/tasks.py",
+    "tests/regression/test_task_lock_paths.py",
+    "docs/defect-register.md",
+    "agents/handoffs/T-010-qa-architect.json",
+    "agents/tasks/register.json (only via `tasks.py move T-010 IN_PROGRESS --by qa-architect` and `tasks.py handoff T-010 ...`)"
+  ],
+  "test_cases": [
+    "tests/regression/test_task_lock_paths.py::test_existing_overlap_cases[4 params] (directory vs file inside it, identical paths, tests/ui vs tests/uix, tests/ui/ vs tests/uix/; each checked both ways)",
+    "tests/regression/test_task_lock_paths.py::test_normalised_spellings_overlap[12 params] (leading ./, inner ./, //, trailing //, trailing /., '..' x3, absolute-in-repo x3 including '//' and './', repo root)",
+    "tests/regression/test_task_lock_paths.py::test_normalised_siblings_do_not_overlap[3 params] (normalisation must not over-match: tests/x/../uix, absolute tests/uix, ./tests//ui/ vs tests/uix/test_a.py)",
+    "tests/regression/test_task_lock_paths.py::test_overlaps_rejects_invalid_path[10 params] (../x, /etc/passwd, a/../../b, .., tests/*, tests/ui/test_?.py, tests/[ab], **, <repo>/../outside, empty string)",
+    "tests/regression/test_task_lock_paths.py::test_absolute_path_through_symlinked_repo_alias_is_rejected",
+    "tests/regression/test_task_lock_paths.py::test_new_rejects_invalid_path[8 params] (non-zero exit, 'rejected --files' plus reason on stderr, register byte-identical afterwards)",
+    "tests/regression/test_task_lock_paths.py::test_new_stores_normalised_paths",
+    "tests/regression/test_task_lock_paths.py::test_validate_reports_invalid_path[6 params]",
+    "tests/regression/test_task_lock_paths.py::test_validate_detects_conflict_between_spellings",
+    "tests/regression/test_task_lock_paths.py::test_validate_accepts_valid_register",
+    "All 47 tests carry @pytest.mark.defect('DEF-011') and @pytest.mark.regression (module pytestmark); no new REQ/RSK/DEF IDs. `new` and `validate` run as a subprocess with cwd=tmp_path holding a synthetic agents/tasks/register.json (tasks.py resolves REGISTER relative to the working directory); the real register is never read or written by the tests. No sleeps; xdist-safe (own tmp_path per test)."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "make quality: exit 0. ruff 'All checks passed!', '94 files already formatted'; mypy 'Success: no issues found in 64 source files'; review_tests '0 finding(s)'; validate 'register valid (10 tasks)'.",
+    "BEFORE (scripts/tasks.py temporarily replaced by the 33d6adb version saved to the scratchpad, then restored and cmp-verified): `pytest tests/regression/test_task_lock_paths.py -p no:cacheprovider -rA -q` -> '34 failed, 13 passed', exit 1. All 34 failures are behavioural assertions (11x 'DID NOT RAISE ValueError', return-code asserts, 'False is True', stored-path list mismatch); no import or collection errors.",
+    "BEFORE - FAILED (34, all new behaviour): test_normalised_spellings_overlap[tests/x/../ui-tests/ui], [tests/ui/../api/test_a.py-tests/api], [framework/../scripts/tasks.py-scripts/tasks.py], [<repo>/scripts/tasks.py-scripts/tasks.py], [<repo>/tests/ui/-tests/ui/test_auth.py], [/<repo>//tests/./ui-tests/ui], [<repo>-tests/ui]; test_overlaps_rejects_invalid_path[../x], [/etc/passwd], [a/../../b], [..], [tests/*], [tests/ui/test_?.py], [tests/[ab]], [**], [<repo>/../outside], []; test_absolute_path_through_symlinked_repo_alias_is_rejected; test_new_rejects_invalid_path[../x], [a/../../b], [..], [/etc/passwd], [tests/*], [tests/ui/test_?.py], [tests/[ab]], [**]; test_new_stores_normalised_paths; test_validate_reports_invalid_path[../x], [/etc/passwd], [a/../../b], [tests/*], [tests/ui/test_?.py], [tests/[ab]]; test_validate_detects_conflict_between_spellings.",
+    "BEFORE - PASSED (13, pass on both versions): test_existing_overlap_cases x4 (existing cases); test_normalised_spellings_overlap[./tests/ui-tests/ui], [tests/./ui-tests/ui/test_auth.py], [tests//ui-tests/ui], [tests/ui//-tests/ui], [tests/ui/.-tests/ui] (33d6adb already collapsed '.' segments and repeated/trailing slashes through PurePosixPath, so these are regression guards, not new behaviour); test_normalised_siblings_do_not_overlap x3 (guards against over-matching; expected False on both); test_validate_accepts_valid_register (guard).",
+    "AFTER (fix): `pytest tests/regression/test_task_lock_paths.py -p no:cacheprovider -rA -q` -> '47 passed', exit 0.",
+    "`pytest tests/regression/test_task_lock_paths.py tests/regression/test_framework_guards.py -n 4 -p no:cacheprovider -q` -> '67 passed in 7.88s', exit 0; results.json meta: collected 67, exitstatus 0, workers 4; test_lock_overlaps 9/9 passed (file unchanged); every test_task_lock_paths entry traces 'DEF-011'.",
+    "Temp register copy (scratchpad t010/regcopy: real register plus agents/handoffs copied; commands run with cwd there): `tasks.py validate` -> 'register valid (10 tasks)', exit 0.",
+    "Temp copy: `tasks.py new --id T-099 --objective 'lock path probe' --agent qa-architect --deliverable x --accept x --files tests/ok.py ../x` -> stderr \"rejected --files:\" / \"invalid locked path '../x': escapes the repository (normalises to '../x')\", exit 1.",
+    "Temp copy: same command with `--files /etc/passwd a/../../b` -> \"rejected --files:\" / \"invalid locked path '/etc/passwd': absolute path outside the repository /home/user/ACE/.claude/worktrees/agent-af663971e02a1d91f\" / \"invalid locked path 'a/../../b': escapes the repository (normalises to '../b')\", exit 1.",
+    "Temp copy: same command with `--files 'tests/*'` -> \"rejected --files:\" / \"invalid locked path 'tests/*': glob character(s) '*' not allowed; lock literal paths\", exit 1. After all three: register sha256 unchanged (22102fae6db5b475e181ccd51b602ac8d8f1bb2b9ed9c73edfcd0d291aa998cd) and 0 occurrences of T-099.",
+    "Temp copy with T-010 files_locked extended by '../x', 'tests/*' and './tests//regression/../regression/test_task_lock_paths.py': `tasks.py validate` -> \"T-010: invalid locked path '../x': escapes the repository (normalises to '../x')\" and \"T-010: invalid locked path 'tests/*': glob character(s) '*' not allowed; lock literal paths\", exit 1 (the valid third alias raises nothing).",
+    "Temp copy with T-010 files_locked = ['scripts/tasks.py', './README.md/'] (T-009 holds README.md): `tasks.py validate` -> \"T-009: lock conflict ['./README.md/ (held by T-010)']\" and \"T-010: lock conflict ['README.md (held by T-009)']\", exit 1.",
+    "Real register: `python scripts/tasks.py validate` -> 'register valid (10 tasks)', exit 0.",
+    "Live register path audit (normalise() applied to all 30 files_locked entries of T-001..T-010): 0 rejected; all already canonical except T-002 'framework/' -> 'framework' (trailing slash only, same semantics as 33d6adb). No new lock conflicts.",
+    "DEMO local chromium full suite: `export PLAYWRIGHT_BROWSERS_PATH=/tmp/claude-0/-home-user-ACE/e8cbec32-4fbd-5108-8043-a3de2e13fe16/scratchpad/pw; pytest --browser chromium -n 4 -p no:cacheprovider` (pytest.ini addopts kept) -> exit 1, '2 failed, 170 passed in 27.09s'. test-results/results.json (not committed): collected 172, executed 172, passed 170, failed 2, skipped 0, exitstatus 1, workers 4. Failures: tests/visual/test_visual.py::test_page_matches_baseline[chromium-/] (visual diff ratio 0.4503%) and tests/visual/test_visual.py::test_page_matches_baseline[chromium-/login] (0.2504%), the known DEMO environment differences; baselines NOT updated. test-results/results.json, test-results/junit.xml and reports/report.html are left as this full run.",
+    "Firefox/WebKit: not executed. scripts/quality_gate.py: not executed."
+  ],
+  "risks_and_issues": [
+    "Design: normalise() is purely lexical (posixpath.normpath); locked paths are never resolved against the filesystem. Only ROOT (Path(__file__).resolve().parents[1]) is resolved, once. Consequence 1 (tested by test_absolute_path_through_symlinked_repo_alias_is_rejected): an absolute path written through a symlinked alias of the repo is rejected as 'outside the repository', not silently compared. Consequence 2 (by design, not tested): a symlink inside the repo that points outside is treated as an in-repo path.",
+    "Rules added beyond the brief: an empty or whitespace-only path is rejected; `new` stores the normalised form (e.g. './tests//ui/' -> 'tests/ui', an absolute in-repo path -> repo-relative). lock_conflicts() messages still show each path as written.",
+    "OPEN QUESTION: the repo root itself ('.', or the absolute repo path) is accepted and normalises to '.', which overlaps every path, so it locks the whole repo. Proposed answer: keep it (fail-safe: it conflicts with everything rather than nothing); reject it in a follow-up if the Test Lead prefers.",
+    "OPEN QUESTION: if an invalid path ever lands in agents/tasks/register.json by hand edit, every mutating tasks.py command fails its post-change validate until the entry is fixed by hand. Proposed answer: keep this fail-closed behaviour; the live register has 0 invalid entries.",
+    "OPEN QUESTION: './', inner '/./', repeated and trailing slashes were already collapsed by PurePosixPath in 33d6adb, so their 5 tests pass on both versions; only '..', absolute in-repo paths and the rejections were real gaps. Proposed answer: keep them as regression guards (listed as pass-on-both in the evidence).",
+    "OPEN QUESTION: Windows-style backslash paths are not normalised (POSIX only; a backslash is treated as a filename character). Proposed answer: out of scope; the repo and CI are POSIX.",
+    "OPEN QUESTION: the agent rules ask for new fixtures to be documented in README.md, but README.md is in T-009's lock. The only new fixture (`register`) is local to tests/regression/test_task_lock_paths.py and is not a framework fixture. Proposed answer: no README change needed; if wanted, add one line in T-009 or a later task.",
+    "Environment: the worktree branch started at b269095, not b90a53f as stated; it was fast-forwarded to b90a53f (no local changes existed). One extra probe that ran the 33d6adb tasks.py directly from the scratchpad failed with ModuleNotFoundError (wrong sys.path), so it is not used as evidence; the before/after pytest run is the comparison.",
+    "Visual baselines: 2 chromium failures recur (DEMO environment difference, sandbox Chromium and fonts vs CI baselines); not updated. A CI chromium run is required before release."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead: review the scripts/tasks.py diff, the 47 DEF-011 tests and the before/after split, decide the open questions (repo-root lock, fail-closed register, README), then approve or send back."
+}

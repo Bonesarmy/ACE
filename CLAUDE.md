@@ -3,7 +3,7 @@
 - Every task needs a register entry. Every REVIEW needs a handoff JSON that validates against `agents/contracts/handoff.schema.json`.
 - A task declares its `files`. Two open tasks may not hold overlapping files (the lock is enforced).
 - Tests must:
-  - carry `req`/`risk` markers (collection fails otherwise)
+  - carry at least one `req`, `risk` or `defect` marker (collection fails otherwise); product-facing tests carry `req` and `risk`, framework regression tests may carry `defect` only
   - not use `time.sleep` or `wait_for_timeout`
   - use web-first `expect` assertions
   - prefer role, label or test-id locators
@@ -12,6 +12,8 @@
 - Never fabricate results. Counts come only from `test-results/results.json` produced by a real run.
 - Label demo results as DEMO. Never present them as target coverage.
 - Never commit secrets. Evidence passes through `framework/utils/redact.py`.
+- Never attempt to circumvent a sandbox or permission denial, whether by obfuscating commands, switching interpreters, indirection or any other means. On a denial: stop that approach, use evidence obtainable within your permissions, and disclose the denial and its effect on your evidence in your report or handoff.
+- A denial covers the effect, not only the command text. After a refusal you may only: (a) follow guidance the denial message itself gives (e.g. re-issue as plain, separate, fully visible commands); (b) use a tool your brief or role assigns for that kind of action (e.g. Write/Edit for file edits) — provided the resulting call is complete, visible to the checker, and does not change what is executed. Any other route to the refused effect is forbidden: rephrasing to avoid a matched pattern, copying or renaming files elsewhere, backgrounding, wrapping in an interpreter, script file or subshell, or using a different tool for the same effect. If unsure, stop. Record every refusal and your next action in the handoff; evidence you cannot obtain within these limits is "not executed", and the Test Lead arranges independent verification.
 - Visual baselines change only via `scripts/approve_visual.py` after human review.
 - Before handoff, run: `make quality`, then the relevant suite.
 - Release: `scripts/quality_gate.py` gives a recommendation, the Test Lead writes `docs/release-assessment.md`, and a human approves.

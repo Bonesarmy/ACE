@@ -1,4 +1,6 @@
 # Release Assessment — Test Lead (DEMO)
+> **SUPERSEDED, DO NOT USE FOR ANY RELEASE DECISION (2026-10-30).** This assessment (READY; 208/208 local, 96/96 per browser in run 40630900820) predates tasks T-008 to T-023 and is not backed by current results. On c0cddcb the gate says NOT READY (2 visual DEMO failures); CI against a real BASE_URL is on hold; T-005 and T-007 are back in rework; the baselines await human sign-off. A replacement will be written under T-006 after these close.
+
 > Applies to the **demo app only**. It is not a release recommendation for any real product.
 
 **Automated gate (`scripts/quality_gate.py`, GATE_REQUIRED_BROWSERS=chromium,firefox,webkit):** READY — every requirement has a passing test, no open defects.

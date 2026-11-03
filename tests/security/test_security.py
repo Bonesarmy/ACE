@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 from faker import Faker
-from playwright.sync_api import APIRequestContext, BrowserContext, Page, expect
+from playwright.sync_api import APIRequestContext, Browser, BrowserContext, Page, expect
 
 from framework.api.client import ItemsApi
 from framework.config.settings import CREDENTIAL_VARS, ConfigError, Settings, get_settings
 from framework.pages.catalogue_page import CataloguePage
 from framework.pages.login_page import LoginPage
-from framework.utils.redact import redact, scrub_traces
+from framework.utils.redact import redact, scrub_trace, scrub_traces
 
 pytestmark = [pytest.mark.security, pytest.mark.regression]
 
@@ -108,11 +108,94 @@ def test_trace_archive_scrubbed_of_configured_secrets(monkeypatch: pytest.Monkey
 
 @pytest.mark.req("REQ-NFR-SEC-05")
 @pytest.mark.risk("RSK-11")
-def test_real_target_without_credentials_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("missing", ["unset", "empty"])
+def test_real_target_without_credentials_fails_fast(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
     monkeypatch.setenv("BASE_URL", "https://target.invalid")
     for var in CREDENTIAL_VARS:
         monkeypatch.setenv(var, "set")
-    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    if missing == "unset":
+        monkeypatch.delenv("ADMIN_PASSWORD")
+    else:
+        monkeypatch.setenv("ADMIN_PASSWORD", "")
     with pytest.raises(ConfigError) as err:
         get_settings()
     assert str(err.value).endswith("credentials are missing: ADMIN_PASSWORD")
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-008")
+def test_settings_repr_hides_configured_passwords(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BASE_URL", raising=False)
+    monkeypatch.setenv("STANDARD_PASSWORD", "Std-Repr-Secret-1")
+    monkeypatch.setenv("ADMIN_PASSWORD", "Adm-Repr-Secret-2")
+    shown = repr(get_settings())
+    assert "Std-Repr-Secret-1" not in shown
+    assert "Adm-Repr-Secret-2" not in shown
+    assert "standard_user=" in shown  # non-secret fields stay visible for debugging
+
+
+# Browser (WHATWG application/x-www-form-urlencoded) encodings, written out by hand so the test does not
+# reuse the code under test: '*' stays literal, '~' -> %7E, ' ' -> '+', '/' -> %2F, '(' -> %28.
+BROWSER_FORMS = [
+    ("Zq9*star(x)", "Zq9*star%28x%29", ["Zq9%2Astar%28x%29"]),
+    ("Zq9 a/b~c!", "Zq9+a%2Fb%7Ec%21", ["Zq9%20a%2Fb~c%21", "Zq9+a%2Fb~c%21"]),
+]
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-009")
+@pytest.mark.parametrize(("password", "browser_form", "other_forms"), BROWSER_FORMS)
+def test_redact_masks_browser_form_encoded_password(
+    monkeypatch: pytest.MonkeyPatch, password: str, browser_form: str, other_forms: list[str]
+) -> None:
+    monkeypatch.setenv("STANDARD_PASSWORD", password)
+    raw = f"fill({password}) body=user=u&pw={browser_form} " + " ".join(other_forms)
+    out = redact(raw)
+    assert "Zq9" not in out
+    assert out.count("[REDACTED]") == 2 + len(other_forms)
+
+
+@pytest.mark.ui
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+@pytest.mark.defect("DEF-009")
+@pytest.mark.parametrize(("password", "browser_form", "other_forms"), BROWSER_FORMS)
+def test_real_trace_scrubbed_of_browser_form_encoded_password(
+    browser: Browser,
+    base_url: str,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    password: str,
+    browser_form: str,
+    other_forms: list[str],
+) -> None:
+    """A real chromium trace of a login with the password; no form of it may survive scrubbing."""
+    if not settings.use_demo_app:
+        pytest.skip("submits wrong passwords for standard_user; demo app only (could lock out a real account)")
+    monkeypatch.setenv("STANDARD_PASSWORD", password)
+    trace = tmp_path / "trace.zip"
+    context = browser.new_context(base_url=base_url)
+    try:
+        context.tracing.start(screenshots=True, snapshots=True)
+        login = LoginPage(context.new_page())
+        login.open()
+        login.login("standard_user", password)  # rejected by the demo app; the form post is still traced
+        expect(login.alert).to_have_text("Invalid username or password.")
+        context.tracing.stop(path=trace)
+    finally:
+        context.close()
+
+    def text_entries() -> bytes:
+        with zipfile.ZipFile(trace) as z:
+            names = [n for n in z.namelist() if not n.endswith((".jpeg", ".jpg", ".png"))]
+            return b"\n".join(z.read(n) for n in names)
+
+    # Control: the browser's own form encoding really is in the unscrubbed trace.
+    assert browser_form.encode() in text_entries()
+    assert scrub_trace(trace) is True
+    scrubbed = text_entries()
+    leaks = [form for form in (password, browser_form, *other_forms) if form.encode() in scrubbed]
+    assert leaks == []

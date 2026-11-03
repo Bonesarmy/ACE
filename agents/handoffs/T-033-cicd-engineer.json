@@ -1,0 +1,46 @@
+{
+  "task_id": "T-033",
+  "agent": "cicd-engineer",
+  "inputs_and_dependencies": [
+    "T-033 register entry: acceptance criteria AC1 to AC5, risk RSK-11, requirement REQ-NFR-SEC-05, no dependencies. The Test Lead brief for this run gave the expression, the comment rules, the locks and the four expression cases.",
+    "Before-commit: e03c944. Setup: git reset --hard e03c944 (plain command, accepted); git log --oneline -1 showed e03c944; git status --short was empty; then tasks.py move T-033 IN_PROGRESS. The register note cites f6bbf28 as the head of failing CI run 41235142009; that is not this task's before-commit.",
+    "Diagnosis checked by reading only (pytest not run): tests/security/test_signal_safety.py line 66 (_pytest starts sys.executable -m pytest with no --browser), line 132 (assert expected <= set(values)), lines 180-187 (test_c_echo_session_cookie uses the page fixture and writes the session cookie through keep()). tests/security/test_trace_scrubbing.py lines 55-57 (_pytest, no --browser), lines 429-436 (test_echoes_session_cookie uses page and writes handoff/cookie.txt), lines 463-464 (reads handoff/cookie.txt, the FileNotFoundError site). Grep found no default --browser in pytest.ini, conftest.py, pyproject.toml, setup.cfg, tox.ini or framework/fixtures. The installed pytest_playwright/pytest_playwright.py sets browsers = config.option.browser or ['chromium'] (line 155). The reading agrees with the diagnosis and does not contradict it.",
+    "tests/regression/test_artifact_guard.py was only searched with Grep (not edited). It finds the guard step by its name, and its step parser skips comment lines. No file under tests/regression mentions the install line (searched for 'Install Playwright', 'playwright install', 'with-deps', 'matrix.browser')."
+  ],
+  "files_changed": [
+    ".github/workflows/main.yml: regression job, step 'Install Playwright browsers' (lines 176-178 after the edit): one comment line added above run:, and the run line changed to the single install command. The quality-job step of the same name (lines 146-147) is untouched.",
+    ".github/workflows/scheduled-regression.yml: the same two-line change in the same step (lines 176-178 after the edit). Its quality-job step (lines 146-147) is untouched.",
+    "agents/handoffs/T-033-cicd-engineer.json (this file).",
+    "agents/tasks/register.json: changed only by scripts/tasks.py (move to IN_PROGRESS, then handoff)."
+  ],
+  "test_cases": [
+    "EXPR-1, matrix.browser chromium: derived by reading, NOT EXECUTED. The inner test matrix.browser != 'chromium' is false; false && matrix.browser is false; false || '' is ''. The command is '.venv/bin/playwright install --with-deps chromium' plus a trailing space, with no duplicate argument.",
+    "EXPR-2, matrix.browser firefox: derived by reading, NOT EXECUTED. true && 'firefox' gives 'firefox'; 'firefox' || '' gives 'firefox'. The command is '.venv/bin/playwright install --with-deps chromium firefox'.",
+    "EXPR-3, matrix.browser webkit: derived by reading, NOT EXECUTED. The same path as EXPR-2 gives '.venv/bin/playwright install --with-deps chromium webkit'.",
+    "EXPR-4, matrix.browser empty or undefined: derived by reading, NOT EXECUTED. The inequality is true, since an empty or null value is not equal to 'chromium'; true && (empty or null) gives the empty value; that || '' gives ''. The command is '.venv/bin/playwright install --with-deps chromium' plus a trailing space.",
+    "Operator semantics used (GitHub expression language): && returns the first falsy operand, else the last operand; || returns the first truthy operand, else the last operand; && binds tighter than ||. No GitHub expression evaluator is available in this sandbox, so EXPR-1 to EXPR-4 were not executed.",
+    "AC1 diagnosis reproduction: NOT EXECUTED by me (pytest not run, per the brief). The reviewer or Test Lead runs it in a scratch worktree with PLAYWRIGHT_BROWSERS_PATH set to an empty directory.",
+    "Static checks run with the Grep tool: no match for '-[-]debug' or for 'PYTEST_DEBUG' followed by ':' or '=' anywhere in .github/workflows; no trailing whitespace in either workflow file. These are text searches, not a dry run."
+  ],
+  "requirement_ids": [
+    "REQ-NFR-SEC-05"
+  ],
+  "execution_evidence": [
+    "actionlint: /home/user/ACE/.venv/bin/actionlint .github/workflows/main.yml .github/workflows/scheduled-regression.yml, run as one plain command after the edits: no output. Exit 0 is inferred from the empty output and was NOT printed (no form that prints the exit status was run).",
+    "make quality recipe commands, run one at a time with /home/user/ACE/.venv/bin tools in the worktree after the edits: ruff check . -> 'All checks passed!'; ruff format --check . -> '99 files already formatted'; mypy . -> 'Success: no issues found in 68 source files'; python scripts/review_tests.py -> '0 finding(s)'; python scripts/tasks.py validate -> 'register valid (33 tasks)'. The recipe commands were run directly, not through make.",
+    "git diff after the edits: the only workflow hunks are the install-step hunks, identical text in main.yml and scheduled-regression.yml. The Artifact guard, static check and upload steps are not in any hunk. The register diff is the status move made by tasks.py.",
+    "pytest: NOT EXECUTED by me (the brief forbids it). The reviewer runs tests/regression/test_artifact_guard.py plain and with -n 2 (178 tests expected; the count is taken from that run).",
+    "AC1 diagnosis reproduction: NOT EXECUTED by me. For the reviewer or Test Lead, in a scratch worktree.",
+    "CI: NOT EXECUTED. The orchestrator dispatches the all-browser Main validation run for AC4; counts come from that run only.",
+    "EXPR-1 to EXPR-4 (expression cases): derived by reading, NOT EXECUTED."
+  ],
+  "risks_and_issues": [
+    "Residual (AC5): the framework's nested pytest runs in tests/security still depend implicitly on chromium, because they pass no --browser argument. The install step now only hides that dependency in the firefox and webkit jobs. A clear failure message or an explicit browser pin in the two test files is a possible follow-up, out of scope here.",
+    "The firefox and webkit regression jobs now download chromium and install its OS dependencies (apt runs once per job). The regression job timeout is 30 minutes and the full-suite step timeout is 22 minutes. The added time is not measured; the AC4 run is the first place it will show.",
+    "The diagnosis is confirmed by reading only (see inputs_and_dependencies). The symptom reproduction (AC1) is still to be run. If it does not reproduce, the fix is not applied and the task returns to the Test Lead.",
+    "Attribution: the commit trailer uses 'Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>', the model this worker runs as, not the 'Claude Opus 5.5' line written in the brief. The Claude-Session line is as in the brief. The Test Lead can amend this if the brief's wording is required.",
+    "REFUSALS: none encountered. Every command ran as written, as a plain separate command; no retry, rephrasing or workaround was needed."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Reviewer or Test Lead, in a scratch worktree and not the main checkout: (1) print the actionlint exit status (0 required); (2) run tests/regression/test_artifact_guard.py plain and with -n 2 (178 tests expected); (3) AC1: with PLAYWRIGHT_BROWSERS_PATH set to an empty directory, confirm test_signal_safety.py::test_sigterm_serial_run_is_scrubbed and test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist fail with the CI symptoms, and pass with chromium installed; (4) confirm the two hunks are identical. Orchestrator: dispatch the all-browser Main validation run (AC4) on the commit head and record its run URL, head, per-browser counts and artifact digest prefixes."
+}

@@ -1,6 +1,10 @@
 name: Visual baseline candidates
 # Manually triggered. Captures screenshots on the CI image (ubuntu-latest) so they can be
 # reviewed by a human and committed to tests/visual/baselines-ci. Never auto-approves.
+# DEMO APP ONLY: this workflow must not read any repository, organisation or deployment
+# configuration or credential values, and its first step refuses to run if BASE_URL or any
+# STANDARD_* / ADMIN_* variable is present in the runner process environment.
+# The quality job of the main, pr and scheduled workflows checks this file as plain text.
 on:
   workflow_dispatch:
 permissions:
@@ -8,11 +12,22 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
+      - name: Refuse non-demo configuration
+        shell: bash
+        run: |
+          # Names only are printed, never values.
+          bad=$(env | cut -d= -f1 | grep -E '^(BASE_URL|STANDARD_.*|ADMIN_.*)$' | sort -u || true)
+          if [ -n "$bad" ]; then
+            echo "::error::visual-baselines is demo-app only; refusing to run because these variables are set: $(echo "$bad" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "demo-only guard: BASE_URL and STANDARD_*/ADMIN_* are unset"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -23,6 +38,7 @@ jobs:
           .venv/bin/pip install -r requirements.lock
       - run: .venv/bin/playwright install --with-deps ${{ matrix.browser }}
       - name: Capture candidates (missing baselines skip, mismatches fail)
+        timeout-minutes: 15
         env:
           VISUAL_BASELINE_DIR: tests/visual/baselines-ci
         run: .venv/bin/pytest -m visual --browser ${{ matrix.browser }} || true

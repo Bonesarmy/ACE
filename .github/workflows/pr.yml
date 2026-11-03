@@ -11,6 +11,131 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No pytest debug mode in workflows or pytest configuration
+        shell: bash
+        run: |
+          # The pytest debug log records unmasked xdist worker reports (README: secret masking) and is never
+          # scrubbed, so nothing pytest reads may ask for it. Scanned: every workflow, plus the pytest configuration
+          # sources tracked in git (pytest.toml, .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, setup.cfg,
+          # tox.ini: every config source pytest 9 reads at the repository root; and every conftest.py).
+          # Patterns (POSIX ERE; each holds a bracket expression, so this step never matches its own text):
+          #   -[-]debug                     the double-dash debug option, bare or with a value ("=file" or " file"),
+          #                                 on any line: addopts, PYTEST_ADDOPTS values, tox commands/setenv,
+          #                                 sys.argv or args edits in a conftest.py, continuation lines. pytest
+          #                                 rejects abbreviated long options, so there is no shorter spelling.
+          #   PYTEST_DEBUG[[:space:]]*[:=]  (workflows) an env key or a shell VAR=value assignment of it.
+          #   PYTEST[_]DEBUG                (configuration sources) any mention at all, e.g. os.environ or tox
+          #                                 setenv; there is no legitimate use in those files.
+          # grep exit 1 = no match; exit 0 (match) or 2 (read error) fails the step: fail closed.
+          set -euo pipefail
+          list=$(git ls-files -- pytest.toml .pytest.toml pytest.ini .pytest.ini pyproject.toml setup.cfg tox.ini conftest.py '*/conftest.py')
+          cfg=()
+          if [ -n "$list" ]; then mapfile -t cfg <<< "$list"; fi
+          echo "pytest configuration sources scanned: ${cfg[*]:-none}"
+          rc_wf=0
+          grep -nE -e '-[-]debug' -e 'PYTEST_DEBUG[[:space:]]*[:=]' .github/workflows/*.yml || rc_wf=$?
+          rc_cfg=1
+          if [ "${#cfg[@]}" -gt 0 ]; then
+            rc_cfg=0
+            grep -nE -e '-[-]debug' -e 'PYTEST[_]DEBUG' -- "${cfg[@]}" || rc_cfg=$?
+          fi
+          if [ "$rc_wf" -ne 1 ] || [ "$rc_cfg" -ne 1 ]; then
+            echo "::error::pytest debug mode requested (lines above) or a file could not be read (grep exit $rc_wf/$rc_cfg)"
+            exit 1
+          fi
+          echo "no pytest debug mode requested in the workflows or the pytest configuration sources"
+      - name: visual-baselines.yml stays demo-only
+        shell: bash
+        run: |
+          # visual-baselines.yml is manually triggered and must stay demo-app only. This step is a tripwire against
+          # accidental regressions, NOT an adversarial control: a deliberate bypass (for example `exit 0` inside the
+          # refusal step, or the pattern kept on some other code line) is not detected. The runtime dry run of that
+          # step and review of every change to the file remain necessary. Only code lines are examined: whole-line
+          # comments are blanked first, so line numbers still match the file. The step fails when, on code lines:
+          #   - the fixed text of the refusal step's grep pattern, or of its ::error:: message, is missing;
+          #   - the pattern line does not come before the first .venv/bin/pytest line;
+          #   - the word secrets appears (any case), or a stand-alone vars token appears (vars with no letter, digit or
+          #     underscore directly before or after it, so vars.X, toJSON(vars), vars == x, vars || y and a bare vars
+          #     all match, while canvars and my_vars_list do not). Only whole-line comments are blanked, so a trailing
+          #     comment trips the check only for the words matched without a line-start anchor (secrets, vars,
+          #     continue-on-error, and BASE_URL, STANDARD_ or ADMIN_ outside the refusal step). An environment: or if:
+          #     key is matched only at the start of a line, so a trailing comment naming either does not trip it (a
+          #     real key is still caught);
+          #   - an environment: key appears (a GitHub environment can supply its own variables and secrets);
+          #   - continue-on-error appears in any form (list item, space before the colon, quoted, flow style);
+          #   - the refusal step itself has an if: key (it could be skipped);
+          #   - BASE_URL, STANDARD_ or ADMIN_ (any case) appears anywhere outside the refusal step, as a key or a
+          #     value (for example a literal BASE_URL or STANDARD_PASSWORD in the env of the pytest step).
+          # grep exit 1 = no match; for the "must be absent" checks exit 0 (match) or 2 (error) fails the step.
+          set -euo pipefail
+          vb=.github/workflows/visual-baselines.yml
+          if [ ! -f "$vb" ] || [ -L "$vb" ]; then
+            echo "::error::$vb is missing or is a symlink"
+            exit 1
+          fi
+          is_num() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+          code=$(sed -e 's/^[[:space:]]*#.*$//' "$vb") || code=""
+          guard_line=$(grep -nF -m1 -e '^(BASE_URL|STANDARD_.*|ADMIN_.*)$' <<< "$code" | cut -d: -f1) || guard_line=""
+          err_line=$(grep -nF -m1 -e '::error::visual-baselines is demo-app only' <<< "$code" | cut -d: -f1) || err_line=""
+          pytest_line=$(grep -nE -m1 -e '\.venv/bin/pytest' <<< "$code" | cut -d: -f1) || pytest_line=""
+          problems=""
+          if ! is_num "$guard_line"; then
+            problems="$problems [the BASE_URL/STANDARD_*/ADMIN_* refusal pattern is missing from the code lines]"
+          fi
+          if ! is_num "$err_line"; then
+            problems="$problems [the demo-app-only error message is missing from the code lines]"
+          fi
+          if ! is_num "$pytest_line"; then
+            problems="$problems [no .venv/bin/pytest code line found]"
+          elif is_num "$guard_line" && [ "$guard_line" -ge "$pytest_line" ]; then
+            problems="$problems [the refusal pattern does not come before the first pytest invocation]"
+          fi
+          # must_be_absent LABEL ERE [TEXT]: records a problem unless the case-insensitive ERE matches no line of
+          # TEXT (default: all code lines) (grep rc 1).
+          must_be_absent() {
+            local rc=0
+            grep -niE -e "$2" <<< "${3-$code}" || rc=$?
+            if [ "$rc" -ne 1 ]; then
+              problems="$problems [$1 (matching lines above) or grep failed (exit $rc)]"
+            fi
+          }
+          must_be_absent "a secrets reference" 'secrets'
+          must_be_absent "a stand-alone vars token" '(^|[^[:alnum:]_])vars([^[:alnum:]_]|$)'
+          must_be_absent "an environment key" "^[[:space:]-]*[\"']?environment[\"']?[[:space:]]*:"
+          must_be_absent "continue-on-error" 'continue-on-error'
+          if is_num "$guard_line"; then
+            # The refusal step = from the last list item (step) start at or before the pattern line up to the line
+            # before the first non-blank code line after the pattern line whose indentation is not greater than that
+            # start line's (the next step, a following job or a top-level key), or to the end of the file. Blank lines
+            # (blanked comments included) are skipped. awk prints "first last" (line numbers).
+            range=$(awk -v g="$guard_line" '
+              NR <= g && /^[[:space:]]*-[[:space:]]+[^[:space:]]+[[:space:]]*:/ { s = NR; match($0, /^ */); si = RLENGTH }
+              NR > g && e == "" && /[^[:space:]]/ { match($0, /^ */); if (RLENGTH <= si) e = NR - 1 }
+              END { if (e == "") e = NR; print s, e }' <<< "$code") || range=""
+            first=""
+            last=""
+            read -r first last <<< "$range" || true
+            step=""
+            outside=""
+            if is_num "$first" && is_num "$last" && [ "$first" -le "$guard_line" ] && [ "$last" -ge "$guard_line" ]; then
+              step=$(sed -n -e "${first},${last}p" <<< "$code")
+              # Same lines with the refusal step blanked, so line numbers still match the file.
+              outside=$(sed -e "${first},${last}s/.*//" <<< "$code")
+            fi
+            rc=0
+            grep -nE -e "^[[:space:]-]*[\"']?if[\"']?[[:space:]]*:" <<< "$step" || rc=$?
+            if [ "$rc" -ne 1 ] || [ -z "$step" ]; then
+              problems="$problems [the refusal step has an if: key (lines above, numbered within the step) or could not be extracted (grep exit $rc)]"
+            fi
+            if [ -n "$step" ]; then
+              must_be_absent "BASE_URL, STANDARD_ or ADMIN_ outside the refusal step" 'BASE_URL|STANDARD_|ADMIN_' "$outside"
+            fi
+          fi
+          if [ -n "$problems" ]; then
+            echo "::error::visual-baselines.yml is no longer demo-only:$problems"
+            exit 1
+          fi
+          echo "visual-baselines.yml: refusal step present before pytest and without if:, no secrets, stand-alone vars token, environment: or continue-on-error, no BASE_URL/STANDARD_/ADMIN_ outside the refusal step (only whole-line comments are blanked: a trailing comment trips the check for secrets, vars, continue-on-error, and BASE_URL, STANDARD_ or ADMIN_ outside the refusal step, but not for an environment: or if: key, which is matched only at the start of a line)"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -47,32 +172,256 @@ jobs:
           .venv/bin/pip install -r requirements.lock
       - name: Install Playwright browsers
         run: .venv/bin/playwright install --with-deps chromium
+      - name: Refuse pytest debug mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The debug log holds unmasked worker reports and is not scrubbed: never allowed where artifacts exist.
+          if [ "${PYTEST_DEBUG+set}" = set ]; then
+            echo "::error::PYTEST_DEBUG is set: refusing to run the tests (the pytest debug log is not scrubbed)"
+            exit 1
+          fi
+          case " ${PYTEST_ADDOPTS:-} " in
+            *--[d]ebug*)
+              echo "::error::PYTEST_ADDOPTS enables the pytest debug log: refusing to run the tests (it is not scrubbed)"
+              exit 1
+              ;;
+          esac
+          echo "debug guard: PYTEST_DEBUG unset and PYTEST_ADDOPTS without the debug flag"
       - name: Smoke + API (parallel)
-        run: .venv/bin/pytest -m "smoke or api" -n 2 --alluredir=test-results/allure-results
+        # 6 minutes below the job timeout: the runner interrupts pytest (session-end scrubbing, scrub marker)
+        # and the always() steps below still run before the job itself is cancelled.
+        timeout-minutes: 14
+        # exec: pytest is the step process itself, so the runner's interrupt signal reaches the controller.
+        run: exec .venv/bin/pytest -m "smoke or api" -n 2 --alluredir=test-results/allure-results
       - name: Summary
         if: always()
-        run: .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Informational only (exit 0): the quality gate below decides the job result.
+          rc=0
+          .venv/bin/python scripts/summarise_results.py >> "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "summarise_results.py exited $rc: no results summary for this run" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Quality gate
-        run: .venv/bin/python scripts/quality_gate.py
-      - uses: actions/setup-java@v4
         if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The gate output (verdict, reasons, EVIDENCE-INTEGRITY records) goes to the job summary;
+          # the gate's own exit code still decides the job result.
+          echo "## Quality gate" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          rc=0
+          .venv/bin/python scripts/quality_gate.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Artifact guard (scrub-complete marker)
+        id: guard
+        if: always()
+        shell: bash
+        run: |
+          # Fails closed. artifacts_ok=true is written only at the end, when every check passed; the upload
+          # steps compare against 'true', so a guard that dies early also withholds. No `set -e` on purpose:
+          # an error inside a check must lead to "withheld" and the deletion below, not to an early exit.
+          set +eu
+          set -o pipefail
+          reasons=""
+          if [ ! -f test-results/scrub-complete.json ] || [ -L test-results/scrub-complete.json ]; then
+            reasons="scrub-complete marker test-results/scrub-complete.json is missing"
+          elif [ -x .venv/bin/python ]; then
+            .venv/bin/python -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("scrub_complete") is True else 1)' test-results/scrub-complete.json \
+              || reasons="test-results/scrub-complete.json is not JSON with \"scrub_complete\": true"
+          elif command -v python3 >/dev/null 2>&1; then
+            python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and d.get("scrub_complete") is True else 1)' test-results/scrub-complete.json \
+              || reasons="test-results/scrub-complete.json is not JSON with \"scrub_complete\": true"
+          else
+            reasons="no Python interpreter to read test-results/scrub-complete.json"
+          fi
+          # Log files are never scrubbed. Withhold on pytestdebug*.log anywhere in the workspace and on any *.log
+          # under test-results/ or reports/ (a custom debug-log name, a log_file target, anything else).
+          # Symbolic links are never followed: every find below uses -P, so nothing is listed through a link. A
+          # symlinked test-results/ or reports/, or any symlink anywhere below them, is a withhold reason on its own
+          # (its target is not trusted). The deletion further down removes only the link itself (rm without a trailing
+          # slash never follows a link). With -P, find -type l also prints test-results or reports when it is itself a link.
+          # A name can hold any byte but NUL (LF and CR included), so the two log searches print with -print0 and
+          # add_logs reads them with a NUL-delimited loop into the array logs: no name is ever split. logs holds only
+          # relative paths below ., test-results or reports exactly as find -P listed them (minus a leading ./). A
+          # listed name that is absolute or has a .. component (find does not print one) is never added to logs; it
+          # is a withhold reason instead, and nothing is deleted for it. The log files are deleted by a second find -P
+          # with the same start paths, prune and name tests, running rm -f through -execdir: find holds every
+          # directory as a file descriptor and rm gets a bare ./name inside it, so a listed directory that another
+          # process replaces with a link after the listing is not followed (rm on the path test-results/sub/x.log
+          # would resolve sub again). find -delete is not used: it implies -depth, which turns -prune into a no-op
+          # and would empty .venv and .git of matching files. GNU find refuses -execdir when PATH holds a relative or
+          # empty entry; it then deletes no log, and every log still present at the end is named in an ::error:: line
+          # (fail closed). The other deletions name reports or test-results (no parent component; rm -rf works below
+          # them relative to descriptors) or an entry of test-results/ (glob). REMAINING LIMIT: the glob deletion is by
+          # path. If another process replaces test-results itself with a link between the check and the rm, rm -rf
+          # test-results/<entry> follows it and deletes <entry> in the directory it points to, which can lie outside
+          # the workspace. A find-based form would close this but would not delete when find fails, and the regression
+          # test (case find-fails-closed) requires the entries to be deleted even then. Such a process runs as the
+          # runner user and could delete those files directly, so the guard is not what gives it that power.
+          # add_logs runs in this shell (input from a process substitution, not a pipe, so logs and reasons are kept).
+          # A process substitution hides find's exit status, so it is passed as a last record find-exit=N (no listed
+          # name starts that way: each starts with its start path). add_logs fails unless the last record is
+          # find-exit=0, so a failed or killed find or a lost listing is a withhold reason (fail closed).
+          logs=()
+          add_logs() {
+            local p st=""
+            while IFS= read -r -d '' p; do
+              if [[ $p == find-exit=* ]]; then st=${p#find-exit=}; continue; fi
+              st=""
+              p=${p#./}
+              if [[ $p == /* || /$p/ == */../* ]]; then
+                reasons="${reasons:+$reasons; }log file not deleted (absolute or with a .. component): $p"
+              else
+                logs+=("$p")
+              fi
+            done
+            [ "$st" = 0 ]
+          }
+          # test-results/ and reports/ are pruned here: the *.log search below already lists every pytestdebug*.log
+          # in them, and a name listed twice would be shown twice.
+          add_logs < <(find -P . -path ./.venv -prune -o -path ./.git -prune -o -path ./test-results -prune \
+            -o -path ./reports -prune -o -name 'pytestdebug*.log' -print0; printf 'find-exit=%s\0' "$?") \
+            || reasons="${reasons:+$reasons; }could not search the workspace for a pytest debug log"
+          for d in test-results reports; do
+            if [ -L "$d" ]; then
+              reasons="${reasons:+$reasons; }$d/ is a symbolic link (its target is not trusted)"
+            fi
+            if [ -e "$d" ] || [ -L "$d" ]; then
+              found_links=$(find -P "$d" -type l -print)
+              if [ $? -ne 0 ]; then
+                reasons="${reasons:+$reasons; }could not search $d/ for symbolic links"
+              fi
+              if [ -n "$found_links" ]; then
+                reasons="${reasons:+$reasons; }symbolic link(s) under $d/ (targets are not trusted): ${found_links//$'\n'/ }"
+              fi
+              add_logs < <(find -P "$d" -name '*.log' -print0; printf 'find-exit=%s\0' "$?") \
+                || reasons="${reasons:+$reasons; }could not search $d/ for log files"
+            fi
+          done
+          if [ "${#logs[@]}" -gt 0 ]; then
+            reasons="${reasons:+$reasons; }log file(s) present (never scrubbed): ${logs[*]}"
+          fi
+          if [ -z "$reasons" ]; then
+            echo "artifact guard: scrub-complete marker valid, no log files: artifacts may be uploaded"
+            echo "artifacts_ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Display copies. A control character from a name must not reach the log (CR and LF end the line and could
+          # start a workflow command; ESC and the like can drive a terminal or a log viewer), the step summary, or
+          # GITHUB_OUTPUT (a LF would end the value and could start a second output). Every line printed below uses
+          # only the *_shown copies made by shown(); rm uses the real names. shown() replaces each byte 0x01-0x1F and
+          # 0x7F (CR, LF, TAB, ESC, DEL and the rest) with one space, one for one: nothing is squeezed or deleted, so
+          # CRLF shows as two spaces. Bytes >= 0x80 are left alone, so UTF-8 names stay intact. LC_ALL=C and the POSIX
+          # padding [ *] of the second set keep tr independent of the locale (no [:cntrl:] class, no a-b range). If tr
+          # fails, a fixed text is shown, never the raw name.
+          # Unverified runner limit: U+0085 (NEL) and U+2028 are multibyte in UTF-8 (C2 85, E2 80 A8) and are not
+          # replaced; whether the runner treats either as a line end is not verified here.
+          shown() {
+            local out
+            if out=$(printf '%s' "$1" | LC_ALL=C tr '\001-\037\177' '[ *]'); then
+              printf '%s' "$out"
+            else
+              printf '%s' '(display unavailable)'
+            fi
+          }
+          reasons_shown=$(shown "$reasons")
+          echo "::warning::artifacts withheld: scrub incomplete: $reasons_shown"
+          deleted=""
+          if [ "${#logs[@]}" -gt 0 ]; then
+            # find prints nothing here (rm -f is silent); its output is discarded. Failures show as logs_left below.
+            find -P . -path ./.venv -prune -o -path ./.git -prune -o -path ./test-results -prune \
+              -o -path ./reports -prune -o -name 'pytestdebug*.log' -execdir rm -f -- {} \; >/dev/null
+            for d in test-results reports; do
+              if [ -e "$d" ] || [ -L "$d" ]; then
+                find -P "$d" -name '*.log' -execdir rm -f -- {} \; >/dev/null
+              fi
+            done
+            for p in "${logs[@]}"; do
+              if [ ! -e "$p" ] && [ ! -L "$p" ]; then deleted="$deleted $p"; fi
+            done
+          fi
+          if [ -e reports ] || [ -L reports ]; then
+            rm -rf -- reports && deleted="$deleted reports/"
+          fi
+          if [ -d test-results ] && [ ! -L test-results ]; then
+            for p in test-results/* test-results/.[!.]* test-results/..?*; do
+              if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+              if [ "$p" = test-results/results.json ] && [ -f "$p" ] && [ ! -L "$p" ]; then continue; fi
+              rm -rf -- "$p" && deleted="$deleted $p"
+            done
+          elif [ -e test-results ] || [ -L test-results ]; then
+            rm -rf -- test-results && deleted="$deleted test-results"
+          fi
+          left=$(ls -A test-results 2>/dev/null | grep -vx 'results.json')
+          logs_left=""
+          for p in "${logs[@]}"; do
+            if [ -e "$p" ] || [ -L "$p" ]; then logs_left="$logs_left $p"; fi
+          done
+          deleted_shown=$(shown "$deleted")
+          left_shown=$(shown "$left")
+          logs_left_shown=$(shown "$logs_left")
+          if [ -e reports ] || [ -n "$left" ]; then
+            echo "::error::artifact guard could not delete everything (left: reports/ or test-results/$left_shown); uploads stay withheld"
+          fi
+          if [ -n "$logs_left" ]; then
+            echo "::error::artifact guard could not delete log file(s):$logs_left_shown; uploads stay withheld"
+          fi
+          echo "artifact guard: deleted:${deleted_shown:- nothing}"
+          {
+            echo "## artifacts withheld: scrub incomplete"
+            echo ""
+            echo "Reason: $reasons_shown"
+            echo ""
+            echo "Deleted before any upload:${deleted_shown:- nothing (no such paths)}"
+            if [ -f test-results/results.json ]; then
+              echo "Only test-results/results.json (masked by the pytest controller) is uploaded."
+            else
+              echo "No test-results/results.json: no artifact is uploaded."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "artifacts_ok=false" >> "$GITHUB_OUTPUT"
+          echo "reason=$reasons_shown" >> "$GITHUB_OUTPUT"
+          exit 0
+      - uses: actions/setup-java@v4
+        if: always() && steps.guard.outputs.artifacts_ok == 'true'
         with:
           distribution: temurin
           java-version: "21"
       - name: Build Allure HTML report
+        id: allure
         if: always()
+        shell: bash
+        env:
+          ARTIFACTS_OK: ${{ steps.guard.outputs.artifacts_ok }}
         run: |
+          set -euo pipefail
+          # Never builds from withheld data; a missing or empty results directory is not an error.
+          if [ "${ARTIFACTS_OK:-}" != "true" ]; then
+            echo "no Allure results: artifacts withheld by the artifact guard, no report built" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ ! -d test-results/allure-results ] || [ -z "$(ls -A test-results/allure-results)" ]; then
+            echo "no Allure results: test-results/allure-results is missing or empty, no report built" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           bash scripts/install_allure.sh
           allure generate test-results/allure-results -o reports/allure-report --clean
+          echo "generated=true" >> "$GITHUB_OUTPUT"
       - name: Upload Allure HTML report
-        if: always()
+        if: always() && steps.guard.outputs.artifacts_ok == 'true' && steps.allure.outputs.generated == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: allure-report-${{ github.job }}-${{ matrix.browser || 'chromium' }}
+          name: allure-report-${{ github.job }}-chromium
           path: reports/allure-report/
           retention-days: 14
       - name: Upload reports and evidence
-        if: always()
+        if: always() && steps.guard.outputs.artifacts_ok == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: pr-results
@@ -80,3 +429,19 @@ jobs:
             reports/
             test-results/
           retention-days: 14
+      - name: Upload results.json only (artifacts withheld)
+        if: always() && steps.guard.outputs.artifacts_ok != 'true' && hashFiles('test-results/results.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-results-results-only
+          path: test-results/results.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail if artifacts were withheld
+        if: always() && steps.guard.outputs.artifacts_ok != 'true'
+        shell: bash
+        env:
+          GUARD_REASON: ${{ steps.guard.outputs.reason }}
+        run: |
+          echo "::error::artifacts withheld: scrub incomplete (${GUARD_REASON:-the artifact guard did not complete})"
+          exit 1
