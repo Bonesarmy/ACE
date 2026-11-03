@@ -30,6 +30,7 @@ def test_page_load_within_budget(page: Page, browser_name: str, path: str) -> No
 
 
 @pytest.mark.performance
+@pytest.mark.req("REQ-NFR-PERF-01")
 @pytest.mark.risk("RSK-14")
 def test_concurrent_api_demo_smoke(base_url: str, settings: Settings) -> None:
     """DEMO concurrency smoke: 200 GETs over 20 threads against the local demo app. NOT a load test."""

@@ -14,7 +14,7 @@ Product risks are defined in `docs/requirements.json` (RSK-01..RSK-14) and their
 |---|---|---|
 | PRJ-01 | No real target URL — all coverage is demo-only | Open |
 | PRJ-02 | WebKit not executable on this host | Mitigated 2026-10-28: deps installed via cdn-aws mirror; webkit green locally and in CI  |
-| PRJ-03 | CI workflows validated with actionlint but never run on GitHub | Resolved: Main validation runs green on GitHub (latest 40630900820) |
+| PRJ-03 | CI workflows validated with actionlint but never run on GitHub | Resolved: Main validation runs green on GitHub (40630900820 at commit 4ccad92, historical; 41360585538 at head 553041f, DEMO) |
 | PRJ-04 | Visual baselines captured on dev box; will differ on CI fonts/rendering | Resolved: CI baselines captured on ubuntu-latest; visual runs in CI |
 | PRJ-05 | Allure HTML not generated — allure CLI/Java not available | Resolved: Allure HTML built in CI and uploaded as `allure-report-regression-<browser>` artifacts |
 | PRJ-06 | Agent organisation exercised by one session acting through the contracts, not by 19 independent Claude Code sub-agents | Open |

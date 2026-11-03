@@ -16,18 +16,20 @@ VIEWPORTS = {"mobile-375": (375, 812), "tablet-768": (768, 1024), "desktop-1440"
 def test_product_grid_adapts(browser: Browser, base_url: str, name: str) -> None:
     w, h = VIEWPORTS[name]
     ctx = browser.new_context(base_url=base_url, viewport={"width": w, "height": h})
-    page = ctx.new_page()
-    page.goto("/")
-    cards = page.get_by_test_id("product-card")
-    expect(cards).to_have_count(3)
-    first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
-    assert first
-    assert second
-    stacked = second["y"] > first["y"] + first["height"] - 1
-    assert stacked == (w <= 600), f"{name}: stacked={stacked}"
-    no_h_scroll = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    assert no_h_scroll, f"{name}: horizontal overflow"
-    ctx.close()
+    try:
+        page = ctx.new_page()
+        page.goto("/")
+        cards = page.get_by_test_id("product-card")
+        expect(cards).to_have_count(3)
+        first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
+        assert first
+        assert second
+        stacked = second["y"] > first["y"] + first["height"] - 1
+        assert stacked == (w <= 600), f"{name}: stacked={stacked}"
+        no_h_scroll = page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert no_h_scroll, f"{name}: horizontal overflow"
+    finally:
+        ctx.close()
 
 
 @pytest.mark.req("REQ-NFR-RESP-02")

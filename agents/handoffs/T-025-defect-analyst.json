@@ -1,0 +1,74 @@
+{
+  "task_id": "T-025",
+  "agent": "defect-analyst",
+  "inputs_and_dependencies": [
+    "Before-commit: f7a3a10 (T-024 and T-025: assigned by Test Lead). Worktree /home/user/ACE/.claude/worktrees/agent-ae331b0245d390f20 reset with git reset --hard f7a3a10; git status --short was empty before edits; git log --oneline -1 showed f7a3a10.",
+    "agents/tasks/register.json: T-025 entry (acceptance criteria, lock, history). Dependencies T-005, T-007, T-033 COMPLETE per the register. T-033 history note (complete at 553041f): AC4 CI run 41360585538 (553041f) is the first all-green 3-browser DEMO run, 589 passed on each browser; DEF-020 status and fix commit passed to T-025.",
+    "Task brief from the Test Lead (orchestrator-supplied): run IDs 41646603559 (589 passed per browser, DEMO), 41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY), 40629495492, DEF-019 and DEF-020 facts. These are cited from the brief and the register, not fetched from GitHub by this task.",
+    "agents/handoffs/T-026-cicd-engineer.json (fix 990c034; decoy deleted on a0b55ae, intact on 990c034; reviewer dry run), agents/handoffs/T-029-cicd-engineer.json (race-safe log deletion 8623c30; residuals), agents/handoffs/T-028-qa-architect.json and T-030/T-031 (tests/regression/test_artifact_guard.py, marker DEF-019), agents/handoffs/T-019-defect-analyst.json (format reference).",
+    "register.json T-029 review note (F7 chmod limit, accepted) and T-026 review note (F1 found in T-023 review, pre-existing from T-021, reproduced on b4dc329 and a0b55ae)."
+  ],
+  "files_changed": [
+    "docs/defect-register.md (ENV-001 and ENV-002 status cells: Open in the sandbox, not shown on the GitHub runner in runs 40629495492, 41360585538, 41646603559; new DEF-019 row (High) and new DEF-020 row (Medium) after DEF-018; no other row changed)",
+    "agents/README.md (rewritten: task process via scripts/tasks.py, handoff contract, locks, approval rule, current register snapshot from the register: 29 COMPLETE, T-006 and T-025 IN_PROGRESS, T-024 ASSIGNED, T-032 BACKLOG; the stale 'T-005 REVIEW' and 'T-007 REVIEW' line removed)",
+    "docs/coverage-matrix.md (header note marked HISTORICAL with the 208/208 local run; browser matrix rows for Chromium, Firefox and WebKit replaced with run 41360585538 and run 41646603559 figures, historical 96/96 run 40630900820 kept with commit 4ccad92; malformed Mobile emulation row fixed from 3 cells to the header's 2 cells; per-requirement table unchanged)",
+    "README.md (latest real result section: 208/208 and 96/96 marked historical; current CI lines added for 41360585538 and 41646603559)",
+    "docs/execution-report.md (update section: 208/208 and 96/96 marked historical with commit 4ccad92; current CI lines added)",
+    "docs/risk-register.md (PRJ-03 evidence: latest run pointer updated from 40630900820 to historical 40630900820 at 4ccad92 and current 41360585538 at 553041f, DEMO)",
+    "tests/regression/test_performance_observations.py (added @pytest.mark.req('REQ-NFR-PERF-01') to test_concurrent_api_demo_smoke; nothing else)",
+    "tests/api/test_items_api.py (added @pytest.mark.risk('RSK-05') to test_page_beyond_last_returns_empty_list; nothing else)",
+    "tests/responsive/test_responsive.py (test_product_grid_adapts: the browser context is created before try and closed in finally; body otherwise unchanged)",
+    "agents/tasks/register.json (status changes written only by scripts/tasks.py move and handoff)",
+    "agents/handoffs/T-025-defect-analyst.json (this file)"
+  ],
+  "test_cases": [
+    "AC1 ENV-001 and ENV-002 (docs/defect-register.md lines for ENV-001 and ENV-002): status Open in the sandbox; GitHub runner not showing them, citing runs 40629495492, 41360585538 and 41646603559 (DEMO). Check: git diff touches only these two ENV rows in the register table; no other DEF or ENV row changed (git diff reviewed by file, see execution_evidence). Not executed in CI: no runner log was inspected by this task.",
+    "AC2 agents/README.md describes the current task and handoff process and the register (rewritten, see files_changed). Coverage-matrix malformed row fixed by hand: docs/coverage-matrix.md has no generator text (grep of scripts/ and framework/ found none), so no OPEN QUESTION about a generator is needed. Table shape check (python, structural, every row has the header's cell count): coverage-matrix Browser matrix table 2 cells per row; defect-register DEF table 6 cells per row, ENV table 3 cells per row.",
+    "AC3 test_concurrent_api_demo_smoke carries req('REQ-NFR-PERF-01') and risk('RSK-14'): collect-only with -m 'req and risk' -k selection lists tests/regression/test_performance_observations.py::test_concurrent_api_demo_smoke (real run, 5/42 selected). Run: tests/regression/test_performance_observations.py gave 1 passed (concurrency smoke), 2 errors at setup (test_page_load_within_budget, chromium headless shell executable missing at /opt/pw-browsers; environment, not a test change).",
+    "AC3 test_page_beyond_last_returns_empty_list carries req('REQ-API-02') and risk('RSK-05'): collect-only lists it under -m 'req and risk' (real run). Run: pytest -q tests/api/test_items_api.py -k beyond_last gave 1 passed, 30 deselected (real run). Risk ID choice: RSK-05 is the RSK-ID used by test_list_items_schema_and_headers, the only list or pagination sibling in tests/api/test_items_api.py that carries a risk marker; the other pagination siblings carry req only. See risks_and_issues.",
+    "AC3 test_product_grid_adapts context leak: browser context created, then try: page and assertions, finally: ctx.close(). Collected (3 parametrisations, real run) but NOT executed: the sandbox chromium headless shell is missing, so a run would error at browser launch; not run for this reason and no other run was attempted.",
+    "AC3 no other test change: git diff of tests/ shows only the three one-line or small hunks listed in files_changed. Test rules: no time.sleep, no wait_for_timeout, no new fixtures or locators added.",
+    "AC4 stale claims: grep over README.md, docs/ and the register for 208, 96, 'all three browsers', 'three browsers', '3 browsers' and 40630900820 was run before and after edits. Each 208/208 and 96/96 claim is now either marked HISTORICAL with commit 4ccad92 (execution-report, README, coverage-matrix header) or replaced by the current CI runs. docs/release-assessment.md still carries 208 and 96 figures but already says SUPERSEDED, DO NOT USE, and is not in this task's lock: not changed. docs/visual-baseline-signoff.md 'all three browsers' is a requirement sentence, not a count claim: not changed. The DEF-007 row text 'passes on 3 browsers' is a historical retest note: not changed (no other row changed).",
+    "AC4 figures: 589 passed per browser (runs 41360585538 and 41646603559, DEMO); 41360585538 is verified by the register T-033 note; 41646603559 figure is from the brief only; 578 passed and 11 failed on firefox and webkit (run 41235142009, head f6bbf28) from the T-025 AC text; 208/208 and 96/96 from docs/execution-report.md (section committed at 4ccad92) and docs/release-assessment.md line 12 (run 40630900820, commit 4ccad92).",
+    "AC5 make quality (five commands, run one at a time): ruff check . -> All checks passed!; ruff format --check . -> 99 files already formatted; mypy . -> Success: no issues found in 68 source files; scripts/review_tests.py -> 0 finding(s); scripts/tasks.py validate -> register valid (33 tasks). Run before edits and again after all edits (both passed).",
+    "AC6 DEF-019 row: ID free before this task (register rows ran DEF-001 to DEF-018; DEF-019 appears in the register only in the T-025 AC text and in tests/regression/test_artifact_guard.py line 38 pytestmark). Row: High; Fixed by T-026 (990c034); T-029 (8623c30) race-safe log deletion; residuals (rm -rf glob loop, T-029 F7 chmod limit); retest tests/regression/test_artifact_guard.py (T-028, extended by T-030 and T-031). Its marker was not run in this task (no pytest of that file), and collection does not validate the ID.",
+    "AC7 DEF-020 row: ID free before this task (next free after DEF-019). Medium; found by run 41235142009; Fixed in 553041f (T-033); closing run 41360585538 (head 553041f, DEMO, BASE_URL empty): chromium, firefox and webkit each 589 passed, 0 failed, gate READY; residual implicit chromium dependency in tests/security/test_signal_safety.py and test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist; only main.yml run in CI."
+  ],
+  "requirement_ids": [
+    "REQ-NFR-PERF-01",
+    "REQ-API-02",
+    "REQ-NFR-RESP-01",
+    "RSK-05",
+    "RSK-12",
+    "RSK-14"
+  ],
+  "execution_evidence": [
+    "REAL: git reset --hard f7a3a10; git status --short empty before edits; git log --oneline -1 = f7a3a10 T-024 and T-025: assigned by Test Lead.",
+    "REAL: scripts/tasks.py move T-025 IN_PROGRESS --by defect-analyst -> ok: move.",
+    "REAL: make quality, five commands one at a time, before and after edits. Before: ruff check passed; ruff format 99 files formatted; mypy 68 files no issues; review_tests 0 findings; tasks validate 33 tasks valid. After: same results.",
+    "REAL: /home/user/ACE/.venv/bin/pytest --collect-only -q on tests/regression/test_performance_observations.py, tests/api/test_items_api.py and tests/responsive/test_responsive.py -> 42 tests collected.",
+    "REAL: /home/user/ACE/.venv/bin/pytest --collect-only -q -m 'req and risk' -k 'concurrent_api_demo_smoke or beyond_last or product_grid_adapts' on the three files -> 5/42 tests collected (37 deselected): test_product_grid_adapts x3, test_concurrent_api_demo_smoke, test_page_beyond_last_returns_empty_list.",
+    "REAL: /home/user/ACE/.venv/bin/pytest -q tests/api/test_items_api.py -k beyond_last -> 1 passed, 30 deselected.",
+    "REAL: /home/user/ACE/.venv/bin/pytest -q tests/regression/test_performance_observations.py -> 1 passed, 2 errors at setup (test_page_load_within_budget[chromium-/] and [chromium-/catalogue]); cause: BrowserType.launch Executable doesn't exist at /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell. Environment issue in this sandbox; not a product defect; no browser was installed by this task.",
+    "REAL: git status --short -> 10 modified files (README.md, agents/README.md, agents/tasks/register.json, docs/coverage-matrix.md, docs/defect-register.md, docs/execution-report.md, docs/risk-register.md, tests/api/test_items_api.py, tests/regression/test_performance_observations.py, tests/responsive/test_responsive.py) plus the new handoff file. git diff --stat: 52 insertions, 29 deletions before the handoff file was written.",
+    "REAL: table shape check on docs/defect-register.md and docs/coverage-matrix.md (python, structural only; no GitHub Markdown render executed).",
+    "NOT EXECUTED: test-results/results.json counts. No full suite was run by this task; no count in this handoff comes from results.json.",
+    "NOT EXECUTED: any run of tests/responsive/test_responsive.py (test_product_grid_adapts) beyond collection, because the sandbox chromium headless shell is missing.",
+    "NOT EXECUTED: any run of tests/regression/test_artifact_guard.py (DEF-019 marker is not validated at collection; this task did not run the file).",
+    "NOT EXECUTED IN CI: Not executed in CI. The GitHub run figures (41360585538, 41646603559, 41235142009, 40629495492, 40630900820) are cited from the T-025 brief and the register; this task did not fetch them from GitHub and did not inspect any runner log.",
+    "NOT EXECUTED: the CI artifact grep for DEF-019 and any runner-side scan. The user runs the artifact grep; it is pending and no result is claimed here.",
+    "NOT ADDED (not in the T-025 AC and not verified): the brief's facts about run 41646603559 log scans (0 STANDARD_PASSWORD matches and 0 'Bearer [^[]' matches in the full job logs). They were not written into any document, because the AC does not ask for them and this task could not verify them."
+  ],
+  "risks_and_issues": [
+    "REFUSALS: none. No command was refused by the sandbox or a permission system in this task. All commands ran as plain, separate commands in the worktree with absolute paths to /home/user/ACE/.venv/bin tools. No pytest was run in /home/user/ACE.",
+    "OPEN QUESTION (risk marker): test_page_beyond_last_returns_empty_list gets RSK-05 because it is the RSK-ID carried by the sibling test_list_items_schema_and_headers, the only list or pagination sibling in tests/api/test_items_api.py that carries a risk marker. The other pagination siblings carry req only. Proposed answer: accept RSK-05; the Test Lead may ask for a different RSK-ID.",
+    "OPEN QUESTION (historical commit): the local 208/208 run has no commit recorded in the repo. docs/execution-report.md places it in the section committed at 4ccad92; that association is inferred from the section header and is not verified. The README and coverage-matrix mark the 208 figure historical without a commit for the local run.",
+    "OPEN QUESTION (coverage-matrix counts): the per-requirement 'Passed in latest run' column still carries the 2026-10-28 local figures. No generator is in scripts/ that produces this table, so it was not regenerated; the header marks it HISTORICAL. Proposed answer: a human decides whether to regenerate it from a real results.json on the current head.",
+    "ENVIRONMENT: the sandbox chromium headless shell is missing at /opt/pw-browsers, so test_page_load_within_budget errored at setup and test_product_grid_adapts could not be run. Not a product defect and not caused by any edit here.",
+    "RESIDUAL (DEF-019): the rm -rf glob loop when test-results is swapped for a symlink by a concurrent same-user process, and the T-029 F7 chmod limit, are open and stated in the DEF-019 row. Not fixed by this task (out of scope).",
+    "RESIDUAL (DEF-020): the nested pytest runs in tests/security still depend implicitly on chromium. Stated in the DEF-020 row. Not fixed by this task.",
+    "RESIDUAL (CI): only main.yml was run in CI for the T-033 fix; the identical scheduled-regression.yml change was not run. Stated in DEF-020."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead: review docs/defect-register.md (ENV-001, ENV-002, DEF-019, DEF-020 rows), agents/README.md, docs/coverage-matrix.md (browser matrix and malformed row), the three test edits (test_concurrent_api_demo_smoke req marker, test_page_beyond_last_returns_empty_list risk marker, test_product_grid_adapts try/finally), and the stale-claim edits in README.md, docs/execution-report.md and docs/risk-register.md; verify run IDs and figures against GitHub; decide the open questions; then approve T-025."
+}
