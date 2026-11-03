@@ -2843,14 +2843,16 @@
         "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
       ],
       "priority": "P2",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "docs/risk-register.md",
         "docs/test-strategy.md",
         "docs/test-plan.md",
         "agents/handoffs/T-037-risk-strategy.json"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-037-risk-strategy.json"
+      ],
       "history": [
         {
           "at": "2026-11-03T14:35:27+00:00",
@@ -2863,6 +2865,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Wave 1; docs-only lock, disjoint from T-036."
+        },
+        {
+          "at": "2026-11-03T14:48:20+00:00",
+          "status": "IN_PROGRESS",
+          "by": "risk-strategy",
+          "note": "Started; tasks.py run by the orchestrator because the risk-strategy role has no shell"
+        },
+        {
+          "at": "2026-11-03T14:51:56+00:00",
+          "status": "REVIEW",
+          "by": "risk-strategy",
+          "note": "handoff agents/handoffs/T-037-risk-strategy.json"
         }
       ]
     },
