@@ -2476,7 +2476,7 @@
         "make quality passes; collect-only with -m 'regression and defect' lists the old and new items; at the task head the file passes under plain pytest and under -n 2 from tests/regression, counts taken from the run; independent mutation proof by the reviewer in a scratch worktree, not committed: with the pre-T-031 UPLOAD_GATE (as at 52228cf) restored in the scratch copy the new F1 case fails (it discriminates); with the three workflows restored to 294673a (before T-029) in the scratch copy the new F4 and F2 cases fail while the 178 old ids still pass, and at the task head all pass; the reviewer also appends || always() after the hashFiles term in main.yml 'Upload results.json only (artifacts withheld)' and the wiring test fails naming file and step, and rewrites one real upload step of main.yml in flow style and the wiring test fails naming file and line. Test bodies that spawn bash are executed only by the reviewer (T-028 sandbox ruling); the author may run only collect-only and -k wiring; the author's handoff records what it ran and every refusal; Not executed in CI stated; no results.json counts claimed unless taken from a real run"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/regression/test_artifact_guard.py"
       ],
@@ -2507,6 +2507,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-032-qa-architect.json"
+        },
+        {
+          "at": "2026-11-03T14:29:08+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 0ccd734 on the independent review (APPROVE-READY): mutation proofs held (pre-T-031 gate fails F1; 294673a guard fails exactly the 8 new cases x3 with 0 old ids; || always() and flow-style mutations fail naming file/step/line); 178 old ids kept (comm), 211 total; file 211 passed, tests/regression 516 passed plain and -n 2; make quality passes. Notes accepted: .venv/.git cases are regression pins not discriminating; .orig-gone check trivial (sha256 decoy is the real one); handoff ids compared by eye, confirmed by comm."
+        },
+        {
+          "at": "2026-11-03T14:29:08+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; lock released."
         }
       ]
     },
