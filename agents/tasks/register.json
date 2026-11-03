@@ -1908,7 +1908,7 @@
         "docs/defect-register.md logs the next free id after DEF-019 (expected DEF-020; if taken, use the next free id): the framework tests tests/security/test_signal_safety.py (10 tests) and tests/security/test_trace_scrubbing.py::test_worker_token_and_cookie_masked_under_xdist run nested pytest runs without --browser, so they implicitly need chromium; the firefox and webkit regression jobs installed only their own browser, so on those two browsers 11 tests failed each in CI run https://github.com/Bonesarmy/ACE/actions/runs/41235142009 (head f6bbf28, DEMO: chromium 589 passed, firefox and webkit 578 passed and 11 failed, gate NOT READY) and the scrub checks behind the failing assertion never ran there (a test-environment defect, not an observed leak); found by the first CI run on a head with these tests, because the sandbox runs chromium only and the earlier user runs used code without them; Medium (framework, CI evidence); status and the fix commit come from T-033 (workflows install chromium too) and the CI run that closes it, cited by URL and per-browser counts only if T-033 is COMPLETE, otherwise status Open; the diagnosis is confirmed or corrected by T-033 AC1; the residual (implicit chromium dependency in the two test files) is stated. UPDATE (Test Lead, T-033 COMPLETE): status Fixed; fix commit 553041f (workflows install chromium plus the matrix browser in one command); closing run https://github.com/Bonesarmy/ACE/actions/runs/41360585538 (head 553041f, DEMO, BASE_URL empty): chromium, firefox and webkit each 589 passed and 0 failed, gate READY; diagnosis confirmed (T-033 AC1 reproduction with an empty browsers path gives the CI symptoms; AC4 shows the 11 tests passing once chromium is installed); only main.yml was run in CI, the identical scheduled-regression.yml change was not"
       ],
       "priority": "P3",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "docs/defect-register.md",
         "agents/README.md",
@@ -1947,6 +1947,18 @@
           "status": "REVIEW",
           "by": "defect-analyst",
           "note": "handoff agents/handoffs/T-025-defect-analyst.json"
+        },
+        {
+          "at": "2026-11-03T14:07:36+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved at 0c0ed5d on the independent review: no wrong figure, run ID or commit; scope (9 locked files, handoff, register), markers, grid-test try/finally and tooling OK; wording items go to T-034."
+        },
+        {
+          "at": "2026-11-03T14:07:36+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; locks released."
         }
       ]
     },
@@ -2540,6 +2552,43 @@
           "status": "COMPLETE",
           "by": "test-lead",
           "note": "Complete at 553041f. Diagnosis confirmed and fixed; AC4 CI run 41360585538 (553041f) is the first all-green 3-browser DEMO run on the current code (589 passed on each browser). DEF-020 status and the fix commit pass to T-025, which logs it as Fixed citing this run; the lock on main.yml and scheduled-regression.yml is released."
+        }
+      ]
+    },
+    {
+      "id": "T-034",
+      "objective": "Wording fixes from the T-025 review (records only, no figure changes): misdated heading and an over-strong commit link in README.md and docs/execution-report.md, and a stale task status in agents/README.md.",
+      "requirements": [],
+      "risks": [],
+      "agent": "defect-analyst",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "README.md",
+        "docs/execution-report.md",
+        "agents/README.md",
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
+      "acceptance_criteria": [
+        "README.md:124-128: the heading 'Latest real result (demo, 2026-10-28)' no longer sits over the current-CI lines for runs 41360585538 and 41646603559 (retitle it or date each line); no figure, run ID or commit changes",
+        "README.md:125 and docs/execution-report.md:66: 'as recorded at commit 4ccad92' becomes 'recorded in the report section for 4ccad92' (the link is inferred from the section header); nothing else changes",
+        "agents/README.md: the register snapshot no longer says T-025 is IN_PROGRESS (T-025 is COMPLETE) and matches tasks.py list; git diff shows only these wording edits; make quality passes"
+      ],
+      "priority": "P3",
+      "status": "BACKLOG",
+      "files_locked": [
+        "README.md",
+        "docs/execution-report.md",
+        "agents/README.md",
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
+      "handoffs": [],
+      "history": [
+        {
+          "at": "2026-11-03T14:07:41+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
         }
       ]
     }
