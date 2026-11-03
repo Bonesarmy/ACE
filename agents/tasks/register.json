@@ -2707,7 +2707,7 @@
         "No lock overlap with T-006; make quality passes"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "docs/ai-testing-kit.md",
         ".claude/agents/quality-reviewer.md",
@@ -2745,6 +2745,18 @@
           "status": "REVIEW",
           "by": "qa-architect",
           "note": "handoff agents/handoffs/T-035-qa-architect.json"
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Review APPROVE-READY at 8d9ba1c: 0/15 checks failed, 592 regression pass plain and -n 2, make quality ok, mutation proofs held. Follow-ups: marker defect('T-035') non-standard (accepted, fix when file next touched); whitespace-only prompt_used accepted by min_length (note); worker used a stdin heredoc instead of Edit, disclosed, process lapse."
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Approved."
         }
       ]
     },
@@ -2771,7 +2783,7 @@
         "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "docs/requirements.json",
         "docs/coverage-matrix.md",
@@ -2785,6 +2797,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T14:46:39+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Wave 1; docs-only lock, disjoint from T-037."
         }
       ]
     },
@@ -2811,7 +2829,7 @@
         "Any new test follows CLAUDE.md: req/risk (or defect) markers, no sleeps, web-first expect, fixtures, xdist-safe, DEMO-labelled; make quality passes"
       ],
       "priority": "P2",
-      "status": "BACKLOG",
+      "status": "ASSIGNED",
       "files_locked": [
         "docs/risk-register.md",
         "docs/test-strategy.md",
@@ -2825,6 +2843,12 @@
           "status": "BACKLOG",
           "by": "test-lead",
           "note": ""
+        },
+        {
+          "at": "2026-11-03T14:46:40+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Wave 1; docs-only lock, disjoint from T-036."
         }
       ]
     },
