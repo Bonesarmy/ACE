@@ -299,7 +299,7 @@
         "all three browsers executed"
       ],
       "priority": "P2",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/responsive"
       ],
@@ -355,6 +355,18 @@
           "status": "REVIEW",
           "by": "cross-browser-engineer",
           "note": "handoff agents/handoffs/T-005-cross-browser-engineer-r2.json"
+        },
+        {
+          "at": "2026-11-03T12:50:39+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on DEMO evidence, user confirmed 'Approve now'. CI proof: https://github.com/Bonesarmy/ACE/actions/runs/41360585538 on head 553041f (git diff --stat 553041f..HEAD at 1bf07e3 shows agents/tasks/register.json only): chromium, firefox and webkit each 589 passed, 0 failed, gate READY, guard OK. Counts come from the CI log tails and the gate output, NOT from downloaded results.json (artifact downloads are blocked). Baseline sign-off: docs/visual-baseline-signoff.md (2026-10-30, all 12 PNGs accepted, pinned by sha256); the visual tests passed on all three browsers in the run. Chromium-only locally in the sandbox. The CI hold STAYS in force pending step B (secret grep with the user's throwaway STANDARD_PASSWORT secret); this approval does not lift it and makes no real-target claim."
+        },
+        {
+          "at": "2026-11-03T12:50:39+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; see the approval note (run 41360585538 at 553041f, DEMO). CI hold stays pending B."
         }
       ]
     },
@@ -439,7 +451,7 @@
         "gate follows real results"
       ],
       "priority": "P1",
-      "status": "REVIEW",
+      "status": "COMPLETE",
       "files_locked": [
         "tests/security/test_https.py"
       ],
@@ -483,6 +495,18 @@
           "status": "REVIEW",
           "by": "security-engineer",
           "note": "handoff agents/handoffs/T-007-security-engineer-r2.json"
+        },
+        {
+          "at": "2026-11-03T12:50:40+00:00",
+          "status": "APPROVED",
+          "by": "test-lead",
+          "note": "Approved on DEMO evidence, user confirmed 'Approve now'. CI proof: https://github.com/Bonesarmy/ACE/actions/runs/41360585538 on head 553041f (git diff --stat 553041f..HEAD at 1bf07e3 shows agents/tasks/register.json only): chromium, firefox and webkit each 589 passed, 0 failed, gate READY, guard OK. Counts come from the CI log tails and the gate output, NOT from downloaded results.json (artifact downloads are blocked). The T-007 HTTPS tests use the browser fixture and ran on each matrix browser; r2 records-only handoff accepted. Chromium-only locally in the sandbox. The CI hold STAYS in force pending step B (secret grep with the user's throwaway STANDARD_PASSWORT secret); this approval does not lift it and makes no real-target claim."
+        },
+        {
+          "at": "2026-11-03T12:50:40+00:00",
+          "status": "COMPLETE",
+          "by": "test-lead",
+          "note": "Complete; see the approval note (run 41360585538 at 553041f, DEMO). CI hold stays pending B."
         }
       ]
     },
