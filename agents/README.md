@@ -11,8 +11,12 @@
 - `list` and `validate` show and check the register. `validate` also reports lock conflicts between open tasks.
 - Two open tasks may not hold overlapping `files` locks (directory locks conflict with the files inside them).
 - Only the test-lead agent approves REVIEW. No other agent approves its own or another agent's work.
+- Handoff `files_changed` entries: each entry is one path, optionally followed by " (description)".
+- The scope check reads the text before the first " (" when the entry ends with ")". Comma-joined path lists and "path: prose" entries are not accepted for open tasks.
+- Known limit: a description can hide another path. For example, "a.py (also changed: b.py)" is checked as a.py only, so list every changed file as its own entry.
+- Only open tasks are checked. COMPLETE and REJECTED handoffs are historical.
 
 ## Current register
-Snapshot from `agents/tasks/register.json` (33 tasks, validated by `scripts/tasks.py validate`): 29 COMPLETE; T-006 and T-025 IN_PROGRESS; T-024 ASSIGNED; T-032 BACKLOG. The register is the source of truth; this line will drift and should be re-read from it.
+Snapshot from `agents/tasks/register.json` (34 tasks, validated by `scripts/tasks.py validate`): 31 COMPLETE; T-006 and T-034 IN_PROGRESS; T-032 BACKLOG. The register is the source of truth; this line will drift and should be re-read from it.
 
 Honest note: in this build, one automated session ran the lifecycle through these contracts. It was not 19 independently spawned Claude Code sub-agents.

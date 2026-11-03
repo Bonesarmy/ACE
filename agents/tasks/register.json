@@ -2588,14 +2588,16 @@
         "agents/README.md handoff guidance (T-024 review N1, N2): a files_changed entry is one path, optionally followed by ' (description)'; the scope check reads the text before the first ' (' when the entry ends with ')', so comma-joined path lists and 'path: prose' entries are not accepted for open tasks; a description can hide another path (e.g. 'a.py (also changed: b.py)' is checked as a.py only), so list every changed file as its own entry; only open tasks are checked, COMPLETE and REJECTED handoffs are historical"
       ],
       "priority": "P3",
-      "status": "ASSIGNED",
+      "status": "REVIEW",
       "files_locked": [
         "README.md",
         "docs/execution-report.md",
         "agents/README.md",
         "agents/handoffs/T-034-defect-analyst.json"
       ],
-      "handoffs": [],
+      "handoffs": [
+        "agents/handoffs/T-034-defect-analyst.json"
+      ],
       "history": [
         {
           "at": "2026-11-03T14:07:41+00:00",
@@ -2608,6 +2610,18 @@
           "status": "ASSIGNED",
           "by": "test-lead",
           "note": "Assigned to defect-analyst (Haiku). Records-only wording fixes; locks README.md, docs/execution-report.md, agents/README.md free."
+        },
+        {
+          "at": "2026-11-03T14:11:34+00:00",
+          "status": "IN_PROGRESS",
+          "by": "defect-analyst",
+          "note": ""
+        },
+        {
+          "at": "2026-11-03T14:13:10+00:00",
+          "status": "REVIEW",
+          "by": "defect-analyst",
+          "note": "handoff agents/handoffs/T-034-defect-analyst.json"
         }
       ]
     }

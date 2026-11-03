@@ -1,0 +1,44 @@
+{
+  "task_id": "T-034",
+  "agent": "defect-analyst",
+  "inputs_and_dependencies": [
+    "Before-commit: 82368b1 (T-034: assigned by Test Lead). Worktree /home/user/ACE/.claude/worktrees/agent-a8a64eea7ce5fb332 reset with git reset --hard 82368b1; git status --short was empty; git log --oneline -1 showed 82368b1 T-034: assigned by Test Lead.",
+    "agents/tasks/register.json: T-034 entry (acceptance criteria 1-4, files_locked: README.md, docs/execution-report.md, agents/README.md, agents/handoffs/T-034-defect-analyst.json). Dependencies: none.",
+    "Task brief from the Test Lead (orchestrator-supplied): the exact old and new wording for each edit, the snapshot rule (match scripts/tasks.py list after the IN_PROGRESS move) and the files_changed format rule.",
+    "agents/handoffs/T-025-defect-analyst.json read for the handoff key format only. T-025 wrote the 33-task snapshot that T-034 corrects."
+  ],
+  "files_changed": [
+    "README.md (heading retitled from 'Latest real result (demo, 2026-10-28)' to 'Latest results (demo)'; 2026-10-28 added to the two historical bullets at lines 125 and 126; 'as recorded at commit 4ccad92' changed to 'recorded in the report section for 4ccad92' at line 125; no digit, run ID or commit changed)",
+    "docs/execution-report.md (line 66 phrase '(this section, commit 4ccad92)' changed to '(recorded in the report section for 4ccad92)'; nothing else changed)",
+    "agents/README.md (register snapshot line 16 rewritten from tasks.py list after the IN_PROGRESS move; new handoff files_changed guidance added after line 13; nothing else changed)",
+    "agents/handoffs/T-034-defect-analyst.json (this file)",
+    "agents/tasks/register.json (status changes written only by scripts/tasks.py move and handoff)"
+  ],
+  "test_cases": [
+    "AC1 README.md:124 heading and lines 125-127. Old heading: '## Latest real result (demo, 2026-10-28)'. New heading: '## Latest results (demo)'. Old line 125 start: '- Historical (not re-run for the current head): ...'. New: '- Historical (2026-10-28, not re-run for the current head): ...'. Old line 126 start: '- Historical (commit 4ccad92): GitHub Actions run ...'. New: '- Historical (2026-10-28, commit 4ccad92): GitHub Actions run ...'. Lines 127-128 (runs 41360585538 and 41646603559, DEMO) unchanged. Check: git diff --word-diff shows only the heading and the two bullet prefixes changed; no figure, run ID or commit changed.",
+    "AC2 README.md:125. Old: 'as recorded at commit 4ccad92.' New: 'recorded in the report section for 4ccad92.' Check: word-diff shows only this phrase changed.",
+    "AC2 docs/execution-report.md:66. The exact phrase 'as recorded at commit 4ccad92' is NOT on this line. The line reads '- Historical (this section, commit 4ccad92): local 3-browser run ...'. The phrase the review flagged is the '(this section, commit 4ccad92)' wording, so that phrase was changed. Old: '(this section, commit 4ccad92)'. New: '(recorded in the report section for 4ccad92)'. Check: word-diff shows only this phrase changed. This is a judgement on the brief's wording; see risks_and_issues.",
+    "AC3 agents/README.md:16. Old: 'Snapshot from `agents/tasks/register.json` (33 tasks, validated by `scripts/tasks.py validate`): 29 COMPLETE; T-006 and T-025 IN_PROGRESS; T-024 ASSIGNED; T-032 BACKLOG.' New: 'Snapshot from `agents/tasks/register.json` (34 tasks, validated by `scripts/tasks.py validate`): 31 COMPLETE; T-006 and T-034 IN_PROGRESS; T-032 BACKLOG.' The counts come from scripts/tasks.py list run in this worktree after the IN_PROGRESS move (34 rows: 31 COMPLETE, T-006 and T-034 IN_PROGRESS, T-032 BACKLOG, no ASSIGNED; tallied by hand because list prints no totals; tasks.py validate reports 'register valid (34 tasks)'). The sentence saying the line will drift is kept.",
+    "AC4 agents/README.md guidance added after line 13 (four bullets): (a) files_changed entry is one path, optionally followed by ' (description)'; (b) the scope check reads the text before the first ' (' when the entry ends with ')', and comma-joined path lists and 'path: prose' entries are not accepted for open tasks; (c) known limit: a description can hide another path, e.g. 'a.py (also changed: b.py)' is checked as a.py only, so list every changed file as its own entry; (d) only open tasks are checked, COMPLETE and REJECTED handoffs are historical. Check: the four bullets are present in agents/README.md; this is a wording check, not a run of the scope check on a bad entry.",
+    "No test case is run for this task. Not executed in CI. No pytest was run and no test file was changed."
+  ],
+  "requirement_ids": [],
+  "execution_evidence": [
+    "REAL: git reset --hard 82368b1 -> HEAD is now at 82368b1 T-034: assigned by Test Lead; git status --short empty; git log --oneline -1 -> 82368b1 T-034: assigned by Test Lead.",
+    "REAL: /home/user/ACE/.venv/bin/python scripts/tasks.py move T-034 IN_PROGRESS --by defect-analyst -> ok: move.",
+    "REAL: make quality, the five recipe commands run one at a time. ruff check . and ruff format --check . were first run from PATH (All checks passed!; 100 files already formatted), then re-run from /home/user/ACE/.venv/bin/ruff with the same results. mypy . run first from PATH gave import-not-found errors for PIL, faker, dotenv, playwright, pydantic and pytest, plus untyped-decorator errors. That was caused by using the wrong interpreter, not by the change. Re-run as /home/user/ACE/.venv/bin/mypy . -> Success: no issues found in 69 source files. /home/user/ACE/.venv/bin/python scripts/review_tests.py -> 0 finding(s). /home/user/ACE/.venv/bin/python scripts/tasks.py validate -> register valid (34 tasks).",
+    "REAL: scripts/tasks.py list run after the IN_PROGRESS move (34 rows). Status tally by hand: 31 COMPLETE, 2 IN_PROGRESS (T-006, T-034), 1 BACKLOG (T-032), 0 ASSIGNED.",
+    "REAL: git diff --stat -> README.md 6 lines, agents/README.md 6 lines, agents/tasks/register.json 8 lines (tasks.py status history only), docs/execution-report.md 2 lines. git diff --word-diff of the three docs shows wording changes and the snapshot counts only; the digit and ID changes are the ones the brief asks for (2026-10-28 added, 33/29/T-025/T-024 snapshot figures corrected). No run ID or commit changed.",
+    "REAL: grep for 'as recorded at commit|this section, commit 4ccad92' over the repo -> README.md:125 and docs/execution-report.md:66 only (the latter is the '(this section, commit 4ccad92)' wording, not the brief's exact text).",
+    "NOT EXECUTED: any pytest run, test-results/results.json (no count in this handoff comes from it), and any GitHub run or CI log (the run IDs 41360585538, 41646603559 and 40630900820 are cited from the register and existing docs, not re-verified). Not executed in CI."
+  ],
+  "risks_and_issues": [
+    "REFUSALS: none. No command was refused by the sandbox or a permission system in this task. Every command was run as a plain, separate command with absolute tool paths or in the worktree. Two mistakes were made and are disclosed: (1) ruff and mypy were first run from PATH instead of the venv (see execution_evidence); (2) the mypy run from PATH produced a false failure from missing venv packages. Both were re-run correctly.",
+    "DEVIATION (execution-report.md:66): the brief said to replace 'as recorded at commit 4ccad92' on that line, but the line does not contain that phrase. It reads '(this section, commit 4ccad92)'. The flagged wording was changed to '(recorded in the report section for 4ccad92)'. Reviewer to confirm this matches the intent.",
+    "DEVIATION (agents/README.md snapshot): the brief asks the snapshot to match tasks.py list. Its counts changed (33 to 34 tasks, 29 to 31 COMPLETE, T-024 no longer ASSIGNED, T-025 no longer IN_PROGRESS, T-034 now IN_PROGRESS). These are figure changes required by AC3, not wording-only edits.",
+    "SCOPE: agents/tasks/register.json appears in files_changed because the tasks.py move and handoff commands write it. It is not in the T-034 files_locked list. If the handoff scope check rejects it, the Test Lead must decide; this handoff does not edit the register by hand.",
+    "NOT RUN: no CI run was fetched or inspected. The figures and run IDs in the README and execution-report are unchanged and were not checked against GitHub."
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead: review the wording diff of README.md, docs/execution-report.md and agents/README.md (word-diff shows no run ID or commit change); confirm the execution-report.md:66 phrase substitution; confirm the agents/README.md snapshot matches tasks.py list at the reviewed head; approve T-034 if satisfied."
+}

@@ -121,9 +121,9 @@ To use a real target: copy `.env.example` to `.env`, set `BASE_URL` and credenti
 ## Demo app (`demo_app/`)
 Flask "Demo Shop": home, login (standard/admin/locked users), dashboard, admin, contact form, catalogue with search, JSON items API with bearer tokens, `/openapi.json`. Its credentials are public demo values only.
 
-## Latest real result (demo, 2026-10-28)
-- Historical (not re-run for the current head): local chromium + firefox + webkit — 208/208 passed, Allure HTML generated, quality gate READY, as recorded at commit 4ccad92.
-- Historical (commit 4ccad92): GitHub Actions run [40630900820](https://github.com/Bonesarmy/ACE/actions/runs/40630900820) — success, each browser 96 passed (visual + HTTPS included); Allure HTML uploaded as artifacts.
+## Latest results (demo)
+- Historical (2026-10-28, not re-run for the current head): local chromium + firefox + webkit — 208/208 passed, Allure HTML generated, quality gate READY, recorded in the report section for 4ccad92.
+- Historical (2026-10-28, commit 4ccad92): GitHub Actions run [40630900820](https://github.com/Bonesarmy/ACE/actions/runs/40630900820) — success, each browser 96 passed (visual + HTTPS included); Allure HTML uploaded as artifacts.
 - Current CI (DEMO): run [41360585538](https://github.com/Bonesarmy/ACE/actions/runs/41360585538) (head 553041f) — chromium, firefox and webkit each 589 passed, 0 failed; run [41646603559](https://github.com/Bonesarmy/ACE/actions/runs/41646603559) — 589 passed per browser.
 - Defects DEF-001…007 fixed with regression tests. Release still needs human approval.
 
