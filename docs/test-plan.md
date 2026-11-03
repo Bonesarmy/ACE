@@ -18,4 +18,12 @@ Pipelines: PR = lint/type/review/tasks + smoke & API (chromium); main = full sui
 
 Test data: Faker seeded per test (`FAKER_SEED`), unique suffix per xdist worker; created API items are deleted in fixture teardown.
 
+## Execution priority (DEMO scope, kit prompt 15)
+Order comes from the register scores in `docs/risk-register.md` (all ratings are guesses). No time-box or duration figure is given because none was supplied: [TO CONFIRM: time available per run].
+1. High (score 6): RSK-02, RSK-03, RSK-04 (`tests/smoke`, `tests/ui/test_auth.py`, `tests/api`), RSK-09, RSK-10, RSK-11 (`tests/security`, and the RSK-11 tests in `tests/regression`).
+2. Medium (score 4): RSK-05, 06, 07, 08, 12 (`tests/integration`, `tests/e2e`, `tests/accessibility`, `tests/responsive`).
+3. Low (score 2 to 3): RSK-01, 13, 14 (`tests/smoke`, `tests/visual`, performance observations).
+The register lists the covering tests by file::name. High risks with no covering test: none. Proposed gap actions A-1 to A-4 are in the register and are not scheduled.
+Challenge points (ten, ranked) are in `docs/test-strategy.md` section 8.
+
 Schedule/resourcing: executed by one automated session on 2026-10-28; no human tester time was used.
