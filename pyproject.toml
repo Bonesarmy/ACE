@@ -12,7 +12,7 @@ dependencies = [
     "pytest-html==4.2.0",
     "allure-pytest==2.16.2",
     "python-dotenv==1.2.4",
-    "pydantic==2.14.1",
+    "pydantic==2.14.4",
     "Faker==40.43.0",
     "axe-playwright-python==0.1.8",
     "pillow==13.0.0",
