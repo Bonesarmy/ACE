@@ -11,7 +11,8 @@ from framework.api.client import ItemsApi
 from framework.config.settings import CREDENTIAL_VARS, ConfigError, Settings, get_settings
 from framework.pages.catalogue_page import CataloguePage
 from framework.pages.login_page import LoginPage
-from framework.utils.redact import redact, scrub_trace, scrub_traces
+from framework.reporting.evidence import PageEvidence, write_failure_evidence
+from framework.utils.redact import redact, register_secret, scrub_trace, scrub_traces
 
 pytestmark = [pytest.mark.security, pytest.mark.regression]
 
@@ -77,6 +78,43 @@ def test_evidence_redaction_removes_secrets() -> None:
     assert "hunter2" not in out
     assert "xyz" not in out
     assert out.count("[REDACTED]") == 3
+
+
+@pytest.mark.req("REQ-NFR-SEC-05")
+@pytest.mark.risk("RSK-11")
+def test_failure_evidence_json_is_fully_redacted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    secret = "runtime-evidence-secret"
+    register_secret(secret)
+    monkeypatch.setenv("STANDARD_PASSWORD", "configured-evidence-secret")
+
+    class FakePage:
+        url = f"https://demo.invalid/login?token={secret}"
+
+        def is_closed(self) -> bool:
+            return False
+
+        def screenshot(self, path: str, full_page: bool) -> None:
+            assert full_page
+            Path(path).touch()
+
+    monkeypatch.setattr("framework.reporting.evidence.EVIDENCE_DIR", tmp_path)
+    evidence = PageEvidence(
+        console_errors=[f"console contained {secret}"],
+        page_errors=[f"page error contained {secret}"],
+        network_failures=[f"failed request with {secret}"],
+    )
+    out = write_failure_evidence(
+        "tests/security/test_secret.py::test_failure",
+        FakePage(),  # type: ignore[arg-type]
+        evidence,
+        {"browser": "chromium"},
+        f"traceback contains {secret}",
+    )
+
+    stored = (out / "evidence.json").read_text()
+    assert secret not in stored
+    assert "configured-evidence-secret" not in stored
+    assert "[REDACTED]" in stored
 
 
 @pytest.mark.req("REQ-NFR-SEC-05")
