@@ -1,0 +1,34 @@
+{
+  "task_id": "T-046",
+  "agent": "security-engineer",
+  "inputs_and_dependencies": [
+    "CodeQL alert 1 for py/clear-text-storage-sensitive-data",
+    "framework/reporting/evidence.py and framework/utils/redact.py"
+  ],
+  "files_changed": [
+    "framework/reporting/evidence.py",
+    "tests/security/test_security.py",
+    "agents/tasks/register.json",
+    "agents/handoffs/T-046-security-engineer.json"
+  ],
+  "test_cases": [
+    "pytest tests/security/test_security.py -k 'evidence_redaction or failure_evidence_json' -q: 2 passed",
+    "make quality: ruff, format, mypy, review_tests and tasks validation passed"
+  ],
+  "requirement_ids": [
+    "REQ-NFR-SEC-05"
+  ],
+  "execution_evidence": [
+    "RAN: pytest tests/security/test_security.py -k 'evidence_redaction or failure_evidence_json' -q",
+    "RAN: make quality",
+    "RAN: runtime-tools-secret_scanning on framework/reporting/evidence.py and tests/security/test_security.py",
+    "RAN: codeql_checker; it reports the write sink as tainted despite the final redact() defense"
+  ],
+  "risks_and_issues": [
+    "CodeQL 1 is likely a false positive: every evidence record is serialized only after redaction, and page URLs are redacted at assignment plus again at final serialization",
+    "The local CodeQL review may not model the repository-local redact() function as a taint sanitizer"
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead should confirm the final serialized evidence is covered and approve or reject the false-positive assessment",
+  "ai_evidence": null
+}

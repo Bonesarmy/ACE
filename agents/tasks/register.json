@@ -3197,6 +3197,58 @@
           "note": "handoff agents/handoffs/T-045-qa-architect.json"
         }
       ]
+    },
+    {
+      "id": "T-046",
+      "objective": "Fix CodeQL clear-text evidence serialization alert #1 by fully redacting evidence JSON",
+      "requirements": [],
+      "risks": [
+        "RSK-11"
+      ],
+      "agent": "security-engineer",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "A focused evidence serialization fix and regression test"
+      ],
+      "acceptance_criteria": [
+        "evidence.json contains no clear-text configured, registered or sensitive-key secrets"
+      ],
+      "priority": "P2",
+      "status": "REVIEW",
+      "files_locked": [
+        "framework/reporting/evidence.py",
+        "tests/security/test_security.py"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-046-security-engineer.json"
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T09:24:19+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-12-13T09:24:23+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": "Alert fix scoped to evidence serializer and security test"
+        },
+        {
+          "at": "2026-12-13T09:24:23+00:00",
+          "status": "IN_PROGRESS",
+          "by": "test-lead",
+          "note": "Implementation started"
+        },
+        {
+          "at": "2026-12-13T09:26:30+00:00",
+          "status": "REVIEW",
+          "by": "security-engineer",
+          "note": "handoff agents/handoffs/T-046-security-engineer.json"
+        }
+      ]
     }
   ]
 }

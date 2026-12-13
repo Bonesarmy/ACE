@@ -65,7 +65,7 @@ def write_failure_evidence(
             network_failures=evidence.network_failures,
         )
     if page is not None and not page.is_closed():
-        record["url"] = page.url
+        record["url"] = redact(page.url)
         page.screenshot(path=str(out / "screenshot.png"), full_page=True)
-    (out / "evidence.json").write_text(json.dumps(record, indent=2))
+    (out / "evidence.json").write_text(redact(json.dumps(record, indent=2)))
     return out
