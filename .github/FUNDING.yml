@@ -1,0 +1,7 @@
+# Shows the "Sponsor" button on the repository page.
+# The GitHub Sponsors entry only works once github.com/sponsors/Bonesarmy is set up and approved.
+github: [Bonesarmy]
+# Other platforms can be added later, for example:
+# ko_fi: your-username
+# buy_me_a_coffee: your-username
+# custom: ["https://your-site.example"]
