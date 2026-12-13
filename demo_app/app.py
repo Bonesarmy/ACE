@@ -6,7 +6,6 @@ This is NOT the target application. Coverage against this app is demo coverage o
 from __future__ import annotations
 
 import math
-import re
 import secrets
 import threading
 from dataclasses import dataclass, field
@@ -20,7 +19,19 @@ USERS: dict[str, dict[str, Any]] = {
     "admin_user": {"password": "Admin-Pass-456", "role": "admin"},
     "locked_user": {"password": "Demo-Pass-123", "role": "user", "locked": True},
 }
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def is_valid_email(value: str) -> bool:
+    if len(value) > 254 or value.count("@") != 1:
+        return False
+    if any(character.isspace() for character in value):
+        return False
+    local, domain = value.split("@")
+    if not local or len(local) > 64 or not domain:
+        return False
+    labels = domain.split(".")
+    return len(labels) >= 2 and all(labels) and ".." not in domain
+
 
 BASE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -142,7 +153,7 @@ def create_app(https: bool = False) -> Flask:
                 errors["name"] = "Name is required."
             elif len(vals["name"]) > 50:
                 errors["name"] = "Name must be 50 characters or fewer."
-            if not EMAIL_RE.match(vals["email"]):
+            if not is_valid_email(vals["email"]):
                 errors["email"] = "Enter a valid email address."
             if len(vals["message"]) < 10:
                 errors["message"] = "Message must be at least 10 characters."

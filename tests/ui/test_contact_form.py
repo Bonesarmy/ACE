@@ -36,7 +36,10 @@ def test_empty_submission_shows_all_errors(contact_page: ContactPage) -> None:
 
 
 @pytest.mark.req("REQ-CONTACT-02")
-@pytest.mark.parametrize("email", ["plainaddress", "a@b", "a b@c.com", "@example.com"])
+@pytest.mark.parametrize(
+    "email",
+    ["plainaddress", "a@b", "a b@c.com", "@example.com", "!@!.", "!@!." + "!." * 1000],
+)
 def test_invalid_email_rejected_and_input_preserved(contact_page: ContactPage, fake: Faker, email: str) -> None:
     msg = contact_message(fake)
     contact_page.open()

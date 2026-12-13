@@ -3145,6 +3145,58 @@
           "note": ""
         }
       ]
+    },
+    {
+      "id": "T-045",
+      "objective": "Fix CodeQL polynomial ReDoS alert 2 in demo app email validation",
+      "requirements": [],
+      "risks": [
+        "RSK-06"
+      ],
+      "agent": "qa-architect",
+      "inputs": [],
+      "dependencies": [],
+      "deliverables": [
+        "Linear bounded email validation and focused contact-form regression coverage"
+      ],
+      "acceptance_criteria": [
+        "Adversarial and invalid email inputs are rejected without ambiguous regex matching; relevant tests pass"
+      ],
+      "priority": "P2",
+      "status": "REVIEW",
+      "files_locked": [
+        "demo_app/app.py",
+        "tests/ui/test_contact_form.py"
+      ],
+      "handoffs": [
+        "agents/handoffs/T-045-qa-architect.json"
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T09:24:57+00:00",
+          "status": "BACKLOG",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-12-13T09:24:59+00:00",
+          "status": "ASSIGNED",
+          "by": "test-lead",
+          "note": ""
+        },
+        {
+          "at": "2026-12-13T09:24:59+00:00",
+          "status": "IN_PROGRESS",
+          "by": "qa-architect",
+          "note": ""
+        },
+        {
+          "at": "2026-12-13T09:26:04+00:00",
+          "status": "REVIEW",
+          "by": "qa-architect",
+          "note": "handoff agents/handoffs/T-045-qa-architect.json"
+        }
+      ]
     }
   ]
 }
