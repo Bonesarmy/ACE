@@ -3,7 +3,7 @@ PY ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 BROWSERS ?= --browser chromium --browser firefox --browser webkit
 
-.PHONY: allure-install allure-run install browsers test smoke regression api ui cross-browser parallel headed trace report allure coverage analyse review gate lint typecheck quality tasks clean
+.PHONY: allure-install allure-run install browsers test smoke regression api ui cross-browser parallel headed trace report allure coverage analyse review gate lint typecheck lockcheck quality tasks clean
 
 install:            ## create venv and install pinned deps
 	python3 -m venv .venv && .venv/bin/pip install -r requirements.lock
@@ -39,6 +39,8 @@ coverage:
 	$(PYTEST) --collect-only -q >/dev/null && $(PY) scripts/coverage_report.py
 analyse:
 	$(PY) scripts/analyse_failures.py
+lockcheck:            ## requirements.lock must match pyproject.toml pins
+	$(PY) scripts/check_lock.py
 review:
 	$(PY) scripts/review_tests.py
 gate:               ## release quality gate recommendation
@@ -47,7 +49,7 @@ lint:
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .
 typecheck:
 	.venv/bin/mypy .
-quality: lint typecheck review
+quality: lint typecheck review lockcheck
 	$(PY) scripts/tasks.py validate
 tasks:
 	$(PY) scripts/tasks.py list
