@@ -1,0 +1,29 @@
+{
+  "task_id": "T-045",
+  "agent": "qa-architect",
+  "inputs_and_dependencies": [
+    "CodeQL alert 2",
+    "demo_app/app.py",
+    "tests/ui/test_contact_form.py"
+  ],
+  "files_changed": [
+    "demo_app/app.py (replace ambiguous email regex with bounded linear validation)",
+    "tests/ui/test_contact_form.py (add adversarial invalid-email regression case)"
+  ],
+  "test_cases": [
+    "test_invalid_email_rejected_and_input_preserved"
+  ],
+  "requirement_ids": [
+    "REQ-CONTACT-02"
+  ],
+  "execution_evidence": [
+    "test-results/results.json",
+    ".venv/bin/pytest -q tests/ui/test_contact_form.py -k invalid_email --browser chromium (6 passed)",
+    "make quality"
+  ],
+  "risks_and_issues": [
+    "RSK-06"
+  ],
+  "completion_status": "REVIEW",
+  "next_action": "Test Lead independent review and approval"
+}
