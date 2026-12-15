@@ -5,7 +5,7 @@ description = "Multi-agent Playwright/Pytest QA framework (Python). Ships with a
 requires-python = ">=3.12"
 readme = "README.md"
 dependencies = [
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "pytest==9.2.0",
     "pytest-playwright==0.10.0",
     "pytest-xdist==3.8.0",
